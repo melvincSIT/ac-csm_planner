@@ -687,6 +687,7 @@
 
   function canAssignMc(trimester, plan) {
     if (isOnLeave(plan, trimester)) return false;
+    if (isOnReattempt(plan, trimester)) return false;
     if (plan.careerCatalystAt === trimester) return false;
     return true;
   }
@@ -1147,6 +1148,26 @@
     if (!plan.reattemptMc) plan.reattemptMc = new Array(DATA.maxTotalTrimesters).fill(EMPTY);
     plan.reattemptMc[trimester - 1] = prevId;
     return true;
+  }
+
+  /** Prefer previous trimester's course; otherwise the most recent valid reattempt candidate. */
+  function ensureReattemptCourse(plan, trimester, intakeKey) {
+    if (!hasFeature('reattempt') || !isOnReattempt(plan, trimester)) return null;
+    if (!plan.reattemptMc) plan.reattemptMc = new Array(DATA.maxTotalTrimesters).fill(EMPTY);
+    const idx = trimester - 1;
+    const existing = plan.reattemptMc[idx];
+    if (existing && isValidReattemptSelection(plan, intakeKey, trimester, existing)) {
+      return existing;
+    }
+    if (applyReattempt(plan, trimester, intakeKey)) return plan.reattemptMc[idx];
+    const options = coursesForReattempt(plan, trimester, intakeKey);
+    if (!options.length) {
+      plan.reattemptMc[idx] = EMPTY;
+      return null;
+    }
+    const pick = options[options.length - 1];
+    plan.reattemptMc[idx] = pick.id;
+    return pick.id;
   }
 
   function coursesForReattempt(plan, trimester, intakeKey) {
@@ -1907,6 +1928,7 @@
     isTrimesterBlocked,
     countCourseAttempts,
     applyReattempt,
+    ensureReattemptCourse,
     coursesForMcSlot,
     courseIdsUsedInTrimester,
     tilesForMcSlot,

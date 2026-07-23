@@ -2401,8 +2401,8 @@
       </div>
     </dialog>
 
-  <script src="data-embed.js?v=18"></script>
-  <script src="planner.js?v=18"></script>
+  <script src="data-embed.js?v=19"></script>
+  <script src="planner.js?v=19"></script>
   <script>
     let data, plan, intakeKey, startYear, programId;
     let creditsWereComplete = false;
@@ -3103,6 +3103,7 @@ ${cloneExportContent()}
         if (plan.remodule) plan.remodule[idx] = false;
         if (plan.remoduleMc) plan.remoduleMc[idx] = CSMPlanner.EMPTY;
         if (plan.remoduleFail) plan.remoduleFail[idx] = false;
+        CSMPlanner.ensureReattemptCourse(plan, trimester, intakeKey);
       } else if (plan.reattemptMc) {
         plan.reattemptMc[idx] = CSMPlanner.EMPTY;
         if (plan.reattemptFail) plan.reattemptFail[idx] = false;
@@ -4025,18 +4026,19 @@ ${cloneExportContent()}
       }
 
       const onReattempt = CSMPlanner.isOnReattempt(plan, trimester);
-      const reattemptId = plan.reattemptMc && plan.reattemptMc[idx];
 
-      // Reattempt trimester: module lives in the Micro-credential row with a reattempt indicator.
+      // Reattempt trimester: only the reattempt module in the MC row — no new MC options.
       if (onReattempt) {
+        const reattemptId = CSMPlanner.ensureReattemptCourse(plan, trimester, intakeKey);
         if (reattemptId) {
           const info = CSMPlanner.selectionLabel(reattemptId);
           const tile = makeTile(info.name, info.kind, true);
           tile.classList.add('reattempt');
           addTileSticker(tile, reattemptStickerLabel(reattemptId), 'reattempt');
-          tile.title = `${info.name} — reattempt — click to remove`;
+          tile.title = `${info.name} — reattempt — click to clear`;
           tile.addEventListener('click', () => {
             plan.reattemptMc[idx] = CSMPlanner.EMPTY;
+            plan.reattempt[idx] = false;
             if (plan.reattemptFail) plan.reattemptFail[idx] = false;
             render();
           });
@@ -4044,18 +4046,7 @@ ${cloneExportContent()}
           applyFailVisual(tile, 'reattempt', trimester);
           grid.appendChild(tile);
         } else {
-          const options = CSMPlanner.coursesForReattempt(plan, trimester, intakeKey);
-          if (!options.length) {
-            appendEmptySlot(grid, 'No reattempt options in offering window');
-          } else {
-            appendCourseOptionTiles(grid, options, 'reattempt', 'Reattempt', (id) => {
-              plan.reattemptMc[idx] = id;
-              if (plan.reattemptFail) plan.reattemptFail[idx] = false;
-              plan.mc[idx] = CSMPlanner.EMPTY;
-              if (plan.mcFail) plan.mcFail[idx] = false;
-              render();
-            });
-          }
+          appendEmptySlot(grid, 'No module available to reattempt this trimester');
         }
         td.appendChild(grid);
         finishTriCell(td, trimester, ayGroups);
