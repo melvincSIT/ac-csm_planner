@@ -1941,6 +1941,28 @@
       filter: grayscale(0.55);
       cursor: default;
     }
+    .catalog-card-tick {
+      position: absolute;
+      left: 0.4rem;
+      bottom: 0.28rem;
+      width: 0.95rem;
+      height: 0.95rem;
+      border-radius: 50%;
+      background: #1a9a57;
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.62rem;
+      font-weight: 800;
+      line-height: 1;
+      box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.85);
+      z-index: 2;
+      pointer-events: none;
+    }
+    [data-theme="dark"] .catalog-card-tick {
+      box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.35);
+    }
     .tile.selected {
       opacity: 1;
       box-shadow: 0 0 0 2px var(--text);
@@ -2092,25 +2114,32 @@
     .catalog-card.wfe_cc { border-color: var(--wfe); background: var(--wfe-bg); color: var(--wfe); }
     .catalog-card.riwe { border-color: var(--riwe); background: var(--riwe-bg); color: var(--riwe); }
     .catalog-card.capstone { border-color: var(--capstone); background: var(--capstone-bg); color: var(--capstone); }
-    .catalog-view-available .catalog-card.selected:not(.wfe_cc):not(.riwe):not(.capstone),
+    .catalog-view-available .catalog-card.selected,
     .catalog-view-selected .catalog-card:not(.selected) {
       background: var(--surface-muted);
       color: var(--muted);
       border-color: var(--border);
       opacity: 0.58;
       font-weight: 500;
+      filter: grayscale(0.35);
     }
-    [data-theme="dark"] .catalog-view-available .catalog-card.selected:not(.wfe_cc):not(.riwe):not(.capstone),
+    [data-theme="dark"] .catalog-view-available .catalog-card.selected,
     [data-theme="dark"] .catalog-view-selected .catalog-card:not(.selected) {
       opacity: 0.78;
     }
-    .catalog-view-available .catalog-card:not(.selected),
-    .catalog-view-selected .catalog-card.selected,
-    .catalog-view-available .catalog-card.selected.wfe_cc,
-    .catalog-view-available .catalog-card.selected.riwe,
-    .catalog-view-available .catalog-card.selected.capstone {
+    .catalog-view-available .catalog-card:not(.selected):not(.quota-muted),
+    .catalog-view-selected .catalog-card.selected {
       opacity: 1;
       font-weight: 700;
+      filter: none;
+    }
+    .catalog-view-available .catalog-card.quota-muted {
+      background: var(--surface-muted);
+      color: var(--muted);
+      border-color: var(--border);
+      opacity: 0.38;
+      font-weight: 500;
+      filter: grayscale(0.65);
     }
     .catalog-section-label {
       font-size: 0.79rem;
@@ -2473,8 +2502,8 @@
       </div>
     </dialog>
 
-  <script src="data-embed.js?v=24"></script>
-  <script src="planner.js?v=24"></script>
+  <script src="data-embed.js?v=25"></script>
+  <script src="planner.js?v=25"></script>
   <script>
     let data, plan, intakeKey, startYear, programId;
     let creditsWereComplete = false;
@@ -4584,8 +4613,22 @@ ${cloneExportContent()}
       (plan.rplMc || []).forEach((id, i) => {
         if (id && CSMPlanner.rplCreditsAt(plan, i + 1) >= (data.mcCredits || 18)) selected.add(id);
       });
+      if (CSMPlanner.migrateRplShape) CSMPlanner.migrateRplShape(plan);
+      (plan.rplSelections || []).forEach((sels) => {
+        (sels || []).forEach((sel) => {
+          if (!sel?.courseId) return;
+          const c = data.courses.find((x) => x.id === sel.courseId);
+          const full = c?.credits || data.mcCredits || 18;
+          const got = CSMPlanner.selectionCredits
+            ? CSMPlanner.selectionCredits(sel)
+            : (sel.credits || 0);
+          if (got >= full) selected.add(sel.courseId);
+        });
+      });
       const hasCc = CSMPlanner.hasCareerCatalystCredit(plan);
-      const hasRiwe = plan.riweAt != null;
+      const hasRiwe = plan.riweAt != null || (CSMPlanner.hasRiweViaRpl && CSMPlanner.hasRiweViaRpl(plan));
+      const hasCapstone = !!(plan.capstone || plan.capstoneAt != null);
+      const quotaFull = CSMPlanner.mcQuotaFilled(plan);
       const groups = CSMPlanner.coursesGrouped();
       const labels = data.catalogLabels || {
         foundation: 'Foundation',
@@ -4606,25 +4649,35 @@ ${cloneExportContent()}
         return escapeHtml(CSMPlanner.formatCatalogRefLabel(name));
       }
 
+      function takenTick(on) {
+        if (!on || catalogView !== 'available') return '';
+        return '<span class="catalog-card-tick" aria-label="Taken" title="Taken">✓</span>';
+      }
+
       function cardCourse(c) {
         const sel = selected.has(c.id);
         const reattempt = isCourseOnReattemptTrimester(c.id);
-        const quotaMuted = !sel && CSMPlanner.mcQuotaFilled(plan);
+        const quotaMuted = !sel && quotaFull;
         const sticker = reattempt
           ? `<span class="tile-sticker tile-sticker--reattempt" aria-hidden="true">${escapeHtml(reattemptStickerLabel(c.id))}</span>`
           : '';
-        const title = quotaMuted
-          ? `${c.name} — all ${data.mcCount} micro-credentials already planned`
-          : c.name;
+        const title = sel
+          ? `${c.name} — planned`
+          : quotaMuted
+            ? `${c.name} — all ${data.mcCount} micro-credentials already planned`
+            : c.name;
         return `<div class="catalog-card ${c.category}${sel ? ' selected' : ''}${reattempt ? ' has-tile-sticker' : ''}${quotaMuted ? ' quota-muted' : ''}" title="${escapeHtml(title)}">
           ${sticker}
+          ${takenTick(sel)}
           <span class="catalog-card-title">${catalogCardTitle(c.name)}</span>
           <span class="catalog-card-cr">${c.credits}</span>
         </div>`;
       }
 
       function cardComponent(kind, on, credits, fullName) {
-        return `<div class="catalog-card ${kind}${on ? ' selected' : ''}" title="${escapeHtml(fullName)}">
+        const title = on ? `${fullName} — planned` : fullName;
+        return `<div class="catalog-card ${kind}${on ? ' selected' : ''}" title="${escapeHtml(title)}">
+          ${takenTick(on)}
           <span class="catalog-card-title">${catalogCardTitle(fullName)}</span>
           <span class="catalog-card-cr">${credits}</span>
         </div>`;
@@ -4673,7 +4726,7 @@ ${cloneExportContent()}
       const capBlock = CSMPlanner.hasFeature('capstone')
         ? `<div class="${capBlockClass}">
             <div class="catalog-section-label">${escapeHtml(labels.capstone || 'Capstone')}</div>
-            ${cardComponent('capstone', plan.capstone, data.capstoneCredits, capName)}
+            ${cardComponent('capstone', hasCapstone, data.capstoneCredits, capName)}
           </div>`
         : '';
 
