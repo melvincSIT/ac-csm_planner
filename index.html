@@ -1934,6 +1934,12 @@
       opacity: 0.45;
       cursor: default;
       pointer-events: none;
+      filter: grayscale(0.55);
+    }
+    .catalog-card.quota-muted {
+      opacity: 0.4;
+      filter: grayscale(0.55);
+      cursor: default;
     }
     .tile.selected {
       opacity: 1;
@@ -2467,8 +2473,8 @@
       </div>
     </dialog>
 
-  <script src="data-embed.js?v=23"></script>
-  <script src="planner.js?v=23"></script>
+  <script src="data-embed.js?v=24"></script>
+  <script src="planner.js?v=24"></script>
   <script>
     let data, plan, intakeKey, startYear, programId;
     let creditsWereComplete = false;
@@ -2493,6 +2499,11 @@
     function defaultStartYear() {
       if (CSMPlanner.getDefaultCohortYear) return CSMPlanner.getDefaultCohortYear();
       return 2026;
+    }
+
+    function defaultIntake() {
+      if (CSMPlanner.getDefaultIntakeKey) return CSMPlanner.getDefaultIntakeKey();
+      return INTAKE_ORDER.find((k) => data?.intakes?.[k]) || 'sep';
     }
 
     function pulseWheelSegment(el, direction) {
@@ -2575,13 +2586,14 @@
 
       let scrollTimer = null;
       let selecting = false;
+      let ready = false;
       let currentValue = String(initialValue);
 
       function scrollToValue(value, smooth) {
         const el = itemEls.find((node) => node.dataset.value === String(value));
         if (!el) return;
         const offset = el.offsetTop - (list.clientHeight - el.offsetHeight) / 2;
-        list.scrollTo({ top: offset, behavior: smooth ? 'smooth' : 'auto' });
+        list.scrollTo({ top: Math.max(0, offset), behavior: smooth ? 'smooth' : 'auto' });
       }
 
       function nearestValue() {
@@ -2614,6 +2626,7 @@
       }
 
       function snapSelect() {
+        if (!ready) return;
         const val = nearestValue();
         selecting = true;
         scrollToValue(val, true);
@@ -2622,7 +2635,7 @@
       }
 
       list.addEventListener('scroll', () => {
-        if (selecting) return;
+        if (!ready || selecting) return;
         const val = nearestValue();
         markActive(val);
         clearTimeout(scrollTimer);
@@ -2643,8 +2656,16 @@
         });
       });
 
-      scrollToValue(initialValue, false);
       markActive(initialValue);
+      requestAnimationFrame(() => {
+        scrollToValue(initialValue, false);
+        markActive(initialValue);
+        requestAnimationFrame(() => {
+          scrollToValue(initialValue, false);
+          markActive(initialValue);
+          ready = true;
+        });
+      });
 
       return {
         setValue(value) {
@@ -3299,7 +3320,7 @@ ${cloneExportContent()}
       plan = CSMPlanner.emptyPlan();
       creditsWereComplete = false;
       catalogView = 'available';
-      intakeKey = INTAKE_ORDER.find((k) => data.intakes[k]) || 'sep';
+      intakeKey = defaultIntake();
       populateProgrammeDuration();
       const durationSel = document.getElementById('programmeDuration');
       if (durationSel) durationSel.value = '0';
@@ -3391,7 +3412,7 @@ ${cloneExportContent()}
       programId = CSMPlanner.getActiveProgramId();
       preloadProgramBanners();
 
-      intakeKey = INTAKE_ORDER.find((k) => data.intakes[k]) || 'sep';
+      intakeKey = defaultIntake();
       populateYearOptions();
       populateProgrammeDuration();
 
@@ -4191,6 +4212,17 @@ ${cloneExportContent()}
       return td;
     }
 
+    function appendQuotaMutedLeftoverMc(grid, trimester) {
+      if (!CSMPlanner.mcQuotaFilled(plan)) return;
+      const courses = CSMPlanner.coursesForMcSlot(intakeKey, trimester, plan);
+      courses.forEach((c) => {
+        const tile = makeTile(c.name, c.category, false);
+        tile.classList.add('option', 'tile-compact', 'slot-muted');
+        tile.title = `${c.name} — all ${data.mcCount} micro-credentials already planned`;
+        grid.appendChild(tile);
+      });
+    }
+
     function buildMcCell(trimester, intake, ayGroups) {
       const td = document.createElement('td');
       td.className = 'cell';
@@ -4207,6 +4239,7 @@ ${cloneExportContent()}
 
       if (plan.careerCatalystAt === trimester) {
         appendEmptySlot(grid, 'Career Catalyst scheduled this trimester — no micro-credential');
+        appendQuotaMutedLeftoverMc(grid, trimester);
         td.appendChild(grid);
         finishTriCell(td, trimester, ayGroups);
         return td;
@@ -4255,17 +4288,13 @@ ${cloneExportContent()}
         bindOutcomeMenu(tile, 'mc', trimester);
         applyFailVisual(tile, 'mc', trimester);
         grid.appendChild(tile);
+        appendQuotaMutedLeftoverMc(grid, trimester);
       } else if (CSMPlanner.canAssignMc(trimester, plan)) {
         const courses = CSMPlanner.coursesForMcSlot(intakeKey, trimester, plan);
         if (!courses.length) {
           appendEmptySlot(grid, quotaFull ? 'All required micro-credentials selected' : 'Nothing offered this trimester');
         } else if (quotaFull) {
-          courses.forEach((c) => {
-            const tile = makeTile(c.name, c.category, false);
-            tile.classList.add('option', 'tile-compact', 'slot-muted');
-            tile.title = `${c.name} — all ${data.mcCount} micro-credentials already planned`;
-            grid.appendChild(tile);
-          });
+          appendQuotaMutedLeftoverMc(grid, trimester);
         } else {
           appendCourseOptionTiles(grid, courses, null, 'Add micro-credential', (id) => {
             plan.mc[idx] = id;
@@ -4580,10 +4609,14 @@ ${cloneExportContent()}
       function cardCourse(c) {
         const sel = selected.has(c.id);
         const reattempt = isCourseOnReattemptTrimester(c.id);
+        const quotaMuted = !sel && CSMPlanner.mcQuotaFilled(plan);
         const sticker = reattempt
           ? `<span class="tile-sticker tile-sticker--reattempt" aria-hidden="true">${escapeHtml(reattemptStickerLabel(c.id))}</span>`
           : '';
-        return `<div class="catalog-card ${c.category}${sel ? ' selected' : ''}${reattempt ? ' has-tile-sticker' : ''}" title="${escapeHtml(c.name)}">
+        const title = quotaMuted
+          ? `${c.name} — all ${data.mcCount} micro-credentials already planned`
+          : c.name;
+        return `<div class="catalog-card ${c.category}${sel ? ' selected' : ''}${reattempt ? ' has-tile-sticker' : ''}${quotaMuted ? ' quota-muted' : ''}" title="${escapeHtml(title)}">
           ${sticker}
           <span class="catalog-card-title">${catalogCardTitle(c.name)}</span>
           <span class="catalog-card-cr">${c.credits}</span>

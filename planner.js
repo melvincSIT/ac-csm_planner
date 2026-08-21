@@ -306,6 +306,13 @@
     return DATA.defaultCohortYear || getMinCohortYear();
   }
 
+  function getDefaultIntakeKey() {
+    const key = DATA.defaultIntakeKey || 'sep';
+    if (DATA.intakes && DATA.intakes[key]) return key;
+    const first = DATA.intakes && Object.keys(DATA.intakes)[0];
+    return first || 'sep';
+  }
+
   function rplMaxTotalCredits() {
     return DATA.rplMaxTotalCredits || 90;
   }
@@ -2225,6 +2232,7 @@
     studyYearAt,
     getMinCohortYear,
     getDefaultCohortYear,
+    getDefaultIntakeKey,
     sanitizePlanSchedule,
     rplMaxPerTrimester,
     rplMaxMcPerTrimester,
