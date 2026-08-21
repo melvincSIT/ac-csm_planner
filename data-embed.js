@@ -23,7 +23,7 @@ global.__CSM_PROGRAMME_DATA__ = {
       "riweCreditsPerTrimester": 5,
       "maxCandidatureDuration": "4 years 8 months",
       "minCohortYear": 2023,
-      "defaultCohortYear": 2023,
+      "defaultCohortYear": 2026,
       "rplMaxCreditsPerTrimester": 24,
       "rplMaxTotalCredits": 90,
       "rplWfeCredits": 10,
