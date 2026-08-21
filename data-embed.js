@@ -27,6 +27,10 @@ global.__CSM_PROGRAMME_DATA__ = {
       "rplMaxCreditsPerTrimester": 24,
       "rplMaxTotalCredits": 90,
       "rplWfeCredits": 10,
+      "rplWfeMaxCredits": 20,
+      "rplWfeCreditSteps": [0, 5, 10, 15, 20],
+      "rplMaxMcPerTrimester": 2,
+      "rplModuleCredits": 3,
       "rplCreditSteps": [
         0,
         3,
@@ -47,12 +51,12 @@ global.__CSM_PROGRAMME_DATA__ = {
         "capstoneMinYear": 3,
         "wfeCcNote": "Career Catalyst offered every trimester",
         "wfeRiweNote": "Relevant Industry Work Experience in study Year 2 (2 trimesters, 5 credits each); must finish before Capstone",
-        "capstoneNote": "Capstone in study Year 3; starts after RIWE is complete. Leave, Reattempt, and Remodule defer RIWE and Capstone slots."
+        "capstoneNote": "Capstone starts in study Year 3 or later after RIWE is complete (or fully RPL'd). Once eligible, it can start in any trimester and spans 3 trimesters. Leave, Reattempt, and Remodule defer the earliest eligible start."
       },
       "componentAvailability": {
         "wfe_cc": "Anytime",
-        "riwe": "Year 2",
-        "capstone": "Year 3"
+        "riwe": "Year 2+",
+        "capstone": "Year 3+ (any eligible trimester)"
       },
       "offeringsByMonth": {
         "Sep": [
@@ -306,11 +310,11 @@ global.__CSM_PROGRAMME_DATA__ = {
         "Leave — mark trimesters when you are not studying; defers RIWE and Capstone.",
         "Reattempt — repeat the previous trimester's micro-credential (up to 3 attempts total per module); defers RIWE and Capstone.",
         "Remodule — schedule a repeat attempt for a module taken earlier (up to 3 attempts total); defers RIWE and Capstone.",
-        "RPL (Recognition of Prior Learning) — MC RPL in steps of 3 up to 18 cr per trimester; WFE RPL is 10 cr (Career Catalyst). Max 90 cr RPL total; max 24 cr per trimester including MC, reattempt, and remodule.",
+        "RPL (Recognition of Prior Learning) — pick micro-credential modules (3 cr each) via popup; up to 2 MCs / 24 cr per trimester. WFE RPL up to 20 cr (Career Catalyst 10 + RIWE 10). Max 90 cr RPL total.",
         "Micro-credential, Reattempt, and Remodule can each hold a different course in the same trimester (subject to the 24 cr/trimester cap). Reattempt and remodule are only allowed in the two trimesters when that course is offered.",
-        "Career Catalyst — 10 credits; available in any trimester, but not in the same trimester as a micro-credential.",
-        "Relevant Industry Work Experience (RIWE) — 5 credits per trimester across 2 study-Year-2 trimesters (10 credits total). Must be completed before Capstone.",
-        "Capstone — study Year 3 only; available after RIWE is complete and after 6 micro-credentials, or 5 micro-credentials plus Career Catalyst."
+        "Career Catalyst — 10 credits (part of 20-cr Workforce Essentials with RIWE); available in any trimester, but not in the same trimester as a micro-credential.",
+        "Relevant Industry Work Experience (RIWE) — 5 credits per trimester across 2 trimesters (10 credits total). Must be completed (or fully covered by WFE RPL) before Capstone.",
+        "Capstone — once Year 3+ and RIWE complete, can start in any eligible trimester (3-trimester span)."
       ],
       "candidatureDuration": "3–5 years",
       "mcDuration": "1 trimester (~3 months) each",

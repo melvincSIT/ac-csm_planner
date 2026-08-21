@@ -248,6 +248,7 @@
       careerCatalystAt: null,
       riweAt: null,
       capstone: false,
+      capstoneAt: null,
       leave: new Array(DATA.maxTotalTrimesters).fill(false),
       reattempt: new Array(DATA.maxTotalTrimesters).fill(false),
       remodule: new Array(DATA.maxTotalTrimesters).fill(false),
@@ -256,7 +257,8 @@
       remoduleFail: new Array(DATA.maxTotalTrimesters).fill(false),
       rplCredits: new Array(DATA.maxTotalTrimesters).fill(0),
       rplMc: new Array(DATA.maxTotalTrimesters).fill(null),
-      rplWfe: new Array(DATA.maxTotalTrimesters).fill(false),
+      rplSelections: new Array(DATA.maxTotalTrimesters).fill(null).map(() => []),
+      rplWfe: new Array(DATA.maxTotalTrimesters).fill(0),
     };
   }
 
@@ -308,8 +310,24 @@
     return DATA.rplMaxTotalCredits || 90;
   }
 
-  function rplWfeCredits() {
-    return DATA.rplWfeCredits || 10;
+  function rplWfeBlockCredits() {
+    return DATA.rplWfeCredits || DATA.wfeCcCredits || 10;
+  }
+
+  function rplWfeMaxCredits() {
+    return DATA.rplWfeMaxCredits || rplWfeBlockCredits() * 2;
+  }
+
+  function rplWfeCreditSteps() {
+    return DATA.rplWfeCreditSteps || [0, 5, 10, 15, 20];
+  }
+
+  function rplModuleUnitCredits() {
+    return DATA.rplModuleCredits || 3;
+  }
+
+  function rplMaxMcPerTrimester() {
+    return DATA.rplMaxMcPerTrimester || 2;
   }
 
   function reattemptOfferWindow() {
@@ -320,9 +338,152 @@
     return DATA.rplCreditSteps || [0, 3, 6, 9, 12, 15, 18];
   }
 
+  /** Normalize legacy boolean WFE RPL and ensure selection arrays exist. */
+  function migrateRplShape(plan) {
+    if (!plan.rplWfe) plan.rplWfe = new Array(DATA.maxTotalTrimesters).fill(0);
+    for (let i = 0; i < plan.rplWfe.length; i++) {
+      const v = plan.rplWfe[i];
+      if (v === true) plan.rplWfe[i] = rplWfeBlockCredits();
+      else if (v === false || v == null) plan.rplWfe[i] = 0;
+      else plan.rplWfe[i] = Number(v) || 0;
+    }
+    if (!plan.rplSelections) {
+      plan.rplSelections = new Array(DATA.maxTotalTrimesters).fill(null).map(() => []);
+    }
+    while (plan.rplSelections.length < DATA.maxTotalTrimesters) plan.rplSelections.push([]);
+    for (let i = 0; i < plan.rplSelections.length; i++) {
+      if (!Array.isArray(plan.rplSelections[i])) plan.rplSelections[i] = [];
+      if (plan.rplSelections[i].length) syncRplDerivedFromSelections(plan, i + 1);
+    }
+  }
+
+  function courseUnits(course) {
+    if (!course) return [];
+    if (Array.isArray(course.modules) && course.modules.length) {
+      return course.modules.map((m, i) => ({
+        id: m.id || `${course.id}-u${i + 1}`,
+        name: m.name || `Module ${i + 1}`,
+        credits: m.credits || rplModuleUnitCredits(),
+      }));
+    }
+    const unitCr = rplModuleUnitCredits();
+    const n = Math.max(1, Math.round((course.credits || DATA.mcCredits || 18) / unitCr));
+    return Array.from({ length: n }, (_, i) => ({
+      id: `${course.id}-u${i + 1}`,
+      name: `Module ${i + 1}`,
+      credits: unitCr,
+    }));
+  }
+
   function rplWfeAt(plan, trimester) {
-    if (!plan.rplWfe) return false;
-    return !!plan.rplWfe[trimester - 1];
+    if (!plan.rplWfe) return 0;
+    const v = plan.rplWfe[trimester - 1];
+    if (v === true) return rplWfeBlockCredits();
+    return Number(v) || 0;
+  }
+
+  function totalWfeRplCredits(plan) {
+    let total = 0;
+    (plan.rplWfe || []).forEach((v, i) => {
+      total += rplWfeAt(plan, i + 1);
+    });
+    return total;
+  }
+
+  function wfeCcFromRpl(plan) {
+    return Math.min(DATA.wfeCcCredits || 10, totalWfeRplCredits(plan));
+  }
+
+  function riweFromRpl(plan) {
+    const afterCc = Math.max(0, totalWfeRplCredits(plan) - (DATA.wfeCcCredits || 10));
+    return Math.min(DATA.riweCredits || 10, afterCc);
+  }
+
+  function hasRiweViaRpl(plan) {
+    return riweFromRpl(plan) >= (DATA.riweCredits || 10);
+  }
+
+  function cycleRplWfeCredits(current) {
+    const steps = rplWfeCreditSteps();
+    const idx = steps.indexOf(Number(current) || 0);
+    const next = steps[(idx >= 0 ? idx + 1 : 1) % steps.length];
+    return next;
+  }
+
+  function rplSelectionsAt(plan, trimester) {
+    migrateRplShape(plan);
+    return plan.rplSelections[trimester - 1] || [];
+  }
+
+  function selectionCredits(sel) {
+    if (!sel || !sel.courseId) return 0;
+    const c = courseById(sel.courseId);
+    const units = courseUnits(c);
+    const set = new Set(sel.unitIds || []);
+    return units.reduce((sum, u) => (set.has(u.id) ? sum + u.credits : sum), 0);
+  }
+
+  function syncRplDerivedFromSelections(plan, trimester) {
+    const idx = trimester - 1;
+    const sels = (plan.rplSelections && plan.rplSelections[idx]) || [];
+    let total = 0;
+    let fullMc = null;
+    let fullCount = 0;
+    sels.forEach((sel) => {
+      const cr = selectionCredits(sel);
+      total += cr;
+      const c = courseById(sel.courseId);
+      if (c && cr >= (c.credits || DATA.mcCredits || 18)) {
+        fullCount++;
+        fullMc = sel.courseId;
+      }
+    });
+    if (!plan.rplCredits) plan.rplCredits = new Array(DATA.maxTotalTrimesters).fill(0);
+    if (!plan.rplMc) plan.rplMc = new Array(DATA.maxTotalTrimesters).fill(null);
+    plan.rplCredits[idx] = total;
+    plan.rplMc[idx] = fullCount === 1 ? fullMc : null;
+  }
+
+  function setRplSelections(plan, trimester, selections) {
+    migrateRplShape(plan);
+    const maxMc = rplMaxMcPerTrimester();
+    const capped = (selections || []).slice(0, maxMc).map((sel) => ({
+      courseId: sel.courseId,
+      unitIds: [...new Set(sel.unitIds || [])],
+    }));
+    plan.rplSelections[trimester - 1] = capped;
+    syncRplDerivedFromSelections(plan, trimester);
+  }
+
+  function courseRplCredits(plan, courseId) {
+    let total = 0;
+    migrateRplShape(plan);
+    (plan.rplSelections || []).forEach((sels) => {
+      (sels || []).forEach((sel) => {
+        if (sel.courseId === courseId) total += selectionCredits(sel);
+      });
+    });
+    // Legacy full-MC RPL without selections
+    if (total === 0 && plan.rplMc && plan.rplCredits) {
+      plan.rplMc.forEach((id, i) => {
+        if (id === courseId) total += plan.rplCredits[i] || 0;
+      });
+    }
+    return total;
+  }
+
+  function courseRemainingCredits(plan, courseId) {
+    const c = courseById(courseId);
+    if (!c) return 0;
+    return Math.max(0, (c.credits || 0) - courseRplCredits(plan, courseId));
+  }
+
+  function scheduledCourseActivityCredits(plan, courseId) {
+    const rem = courseRemainingCredits(plan, courseId);
+    const c = courseById(courseId);
+    if (!c) return 0;
+    // Partial RPL: only remaining credits load the trimester when taking/reattempting the course.
+    return rem > 0 && rem < c.credits ? rem : c.credits;
   }
 
   function courseAtTrimester(plan, trimester) {
@@ -350,13 +511,12 @@
   }
 
   function totalRplCredits(plan) {
+    migrateRplShape(plan);
     let total = 0;
     (plan.rplCredits || []).forEach((cr) => {
       total += cr || 0;
     });
-    (plan.rplWfe || []).forEach((on) => {
-      if (on) total += rplWfeCredits();
-    });
+    total += totalWfeRplCredits(plan);
     return total;
   }
 
@@ -378,11 +538,10 @@
     [plan.mc, plan.reattemptMc, plan.remoduleMc].forEach((arr) => {
       const id = arr && arr[idx];
       if (!id) return;
-      const c = courseById(id);
-      if (c) total += c.credits;
+      total += scheduledCourseActivityCredits(plan, id);
     });
     total += rplCreditsAt(plan, trimester);
-    if (rplWfeAt(plan, trimester)) total += rplWfeCredits();
+    total += rplWfeAt(plan, trimester);
     if (plan.careerCatalystAt === trimester) total += DATA.wfeCcCredits;
     if (plan.riweAt != null && isRiweActiveTrimester(plan, intakeKey, trimester) && !isOnLeave(plan, trimester)) {
       total += riweCreditsPerTrimester();
@@ -454,6 +613,13 @@
     allScheduledCourseEntries(plan).forEach(({ trimester: t, id, slot }) => {
       if (id && !isFailedAttempt(plan, t, slot)) ids.add(id);
     });
+    migrateRplShape(plan);
+    (plan.rplSelections || []).forEach((sels) => {
+      (sels || []).forEach((sel) => {
+        const c = courseById(sel.courseId);
+        if (c && selectionCredits(sel) >= (c.credits || DATA.mcCredits || 18)) ids.add(sel.courseId);
+      });
+    });
     (plan.rplMc || []).forEach((id, i) => {
       if (id && rplCreditsAt(plan, i + 1) >= (DATA.mcCredits || 18)) ids.add(id);
     });
@@ -464,8 +630,8 @@
     return DATA.rplMaxCreditsPerTrimester || 24;
   }
 
-  function cycleRplWfe(on) {
-    return !on;
+  function cycleRplWfe(current) {
+    return cycleRplWfeCredits(current);
   }
 
   function isOnLeaveOnly(plan, trimester) {
@@ -679,7 +845,8 @@
   function canAssignCareerCatalyst(trimester, plan) {
     if (!hasFeature('wfeCc')) return false;
     if (isOnLeave(plan, trimester)) return false;
-    if (rplWfeAt(plan, trimester)) return false;
+    if (rplWfeAt(plan, trimester) > 0) return false;
+    if (wfeCcFromRpl(plan) >= (DATA.wfeCcCredits || 10) && plan.careerCatalystAt == null) return false;
     if (plan.careerCatalystAt != null && plan.careerCatalystAt !== trimester) return false;
     if (plan.mc[trimester - 1]) return false;
     return true;
@@ -690,6 +857,10 @@
     if (isOnReattempt(plan, trimester)) return false;
     if (plan.careerCatalystAt === trimester) return false;
     return true;
+  }
+
+  function mcQuotaFilled(plan) {
+    return uniqueMcIds(plan).size >= (DATA.mcCount || 0);
   }
 
   function canOfferRiwe(plan, trimester) {
@@ -733,15 +904,13 @@
 
   function hasCareerCatalystCredit(plan) {
     if (plan.careerCatalystAt != null) return true;
-    return (plan.rplWfe || []).some(Boolean);
+    return wfeCcFromRpl(plan) >= (DATA.wfeCcCredits || 10);
   }
 
   function hasCareerCatalystBefore(plan, trimester) {
     if (plan.careerCatalystAt != null && plan.careerCatalystAt < trimester) return true;
-    for (let t = 1; t < trimester; t++) {
-      if (rplWfeAt(plan, t)) return true;
-    }
-    return false;
+    // RPL is prior learning — once recorded, it satisfies CC for later prerequisites.
+    return wfeCcFromRpl(plan) >= (DATA.wfeCcCredits || 10);
   }
 
   function meetsRiwePrereq(plan, startTrimester) {
@@ -781,54 +950,90 @@
     return true;
   }
 
+  /** Every calendar trimester where RIWE can still start (full duration fits). */
+  function riweStartTrimesters(plan, intakeKey) {
+    const duration = riweDurationTrimesters();
+    const starts = [];
+    for (let t = 1; t <= DATA.maxTotalTrimesters; t++) {
+      if (!isValidRiweStart(plan, t, intakeKey)) continue;
+      if (collectNonDelaySpan(plan, t, duration).length >= duration) starts.push(t);
+    }
+    return starts;
+  }
+
+  /** Active RIWE columns, or the earliest remaining span when not yet scheduled. */
   function riweCalendarSlots(plan, intakeKey) {
     const duration = riweDurationTrimesters();
+    if (plan.riweAt != null) {
+      return collectNonDelaySpan(plan, plan.riweAt, duration);
+    }
+    const starts = riweStartTrimesters(plan, intakeKey);
+    if (starts.length) return collectNonDelaySpan(plan, starts[0], duration);
     const ideal = riweStudySlots(intakeKey)
       .map((st) => calendarTrimesterForStudyIndex(plan, st))
       .filter((t) => t != null);
-
-    if (ideal.length && isValidRiweStart(plan, ideal[0], intakeKey)) {
-      const fromIdeal = collectNonDelaySpan(plan, ideal[0], duration);
-      if (fromIdeal.length >= duration) return fromIdeal;
-    }
-
-    for (let t = 1; t <= DATA.maxTotalTrimesters; t++) {
-      if (!isValidRiweStart(plan, t, intakeKey)) continue;
-      const span = collectNonDelaySpan(plan, t, duration);
-      if (span.length >= duration) return span;
-    }
-
     return ideal.slice(0, duration);
-  }
-
-  function riweStartTrimesters(plan, intakeKey) {
-    const slots = riweCalendarSlots(plan, intakeKey);
-    if (!slots.length) return [];
-    if (isValidRiweStart(plan, slots[0], intakeKey)) return [slots[0]];
-    return [];
   }
 
   function riweSpanTrimesters(plan, intakeKey) {
     const duration = riweDurationTrimesters();
-    const slots = riweCalendarSlots(plan, intakeKey);
-    if (!slots.length) return [];
-    if (plan.riweAt == null) return slots.slice(0, duration);
-    const startIdx = slots.indexOf(plan.riweAt);
-    if (startIdx >= 0) return slots.slice(startIdx, startIdx + duration);
-    return collectNonDelaySpan(plan, plan.riweAt, duration);
+    if (plan.riweAt != null) {
+      return collectNonDelaySpan(plan, plan.riweAt, duration);
+    }
+    const starts = riweStartTrimesters(plan, intakeKey);
+    if (!starts.length) return [];
+    return collectNonDelaySpan(plan, starts[0], duration);
   }
 
   function sanitizePlanSchedule(plan, intakeKey) {
+    migrateRplShape(plan);
+
     if (plan.riweAt != null) {
-      const starts = riweStartTrimesters(plan, intakeKey);
-      if (!starts.length || !starts.includes(plan.riweAt)) {
-        plan.riweAt = starts[0] != null ? starts[0] : null;
+      if (hasRiweViaRpl(plan)) {
+        plan.riweAt = null;
+      } else {
+        const starts = riweStartTrimesters(plan, intakeKey);
+        if (!starts.includes(plan.riweAt)) {
+          const next = starts.find((t) => t >= plan.riweAt);
+          plan.riweAt = next != null ? next : null;
+        }
+      }
+    }
+
+    if (plan.capstoneAt != null) {
+      const starts = capstoneStartTrimesters(plan, intakeKey);
+      if (!starts.includes(plan.capstoneAt)) {
+        const next = starts.find((t) => t >= plan.capstoneAt);
+        plan.capstoneAt = next != null ? next : null;
+      }
+      plan.capstone = plan.capstoneAt != null;
+    } else if (plan.capstone) {
+      const starts = capstoneStartTrimesters(plan, intakeKey);
+      plan.capstoneAt = starts[0] != null ? starts[0] : null;
+      if (plan.capstoneAt == null) plan.capstone = false;
+    }
+
+    // Cap WFE RPL total at max (trim from the end).
+    let wfeTotal = totalWfeRplCredits(plan);
+    const wfeMax = rplWfeMaxCredits();
+    if (wfeTotal > wfeMax) {
+      for (let i = DATA.maxTotalTrimesters - 1; i >= 0 && wfeTotal > wfeMax; i--) {
+        const cur = rplWfeAt(plan, i + 1);
+        if (cur <= 0) continue;
+        const cut = Math.min(cur, wfeTotal - wfeMax);
+        plan.rplWfe[i] = cur - cut;
+        wfeTotal -= cut;
       }
     }
 
     // Drop orphaned fail/reattempt state so grey carry never cascades from stale flags.
+    // Reattempt occupies the trimester: never keep a separate MC pick alongside it.
     for (let t = 1; t <= DATA.maxTotalTrimesters; t++) {
       const idx = t - 1;
+      if (isOnReattempt(plan, t)) {
+        if (plan.mc) plan.mc[idx] = EMPTY;
+        if (plan.mcFail) plan.mcFail[idx] = false;
+      }
       if (!plan.mc?.[idx] && plan.mcFail) plan.mcFail[idx] = false;
       if (!(plan.reattempt && plan.reattempt[idx])) {
         if (plan.reattemptMc) plan.reattemptMc[idx] = EMPTY;
@@ -871,21 +1076,18 @@
 
   function canAssignRiwe(trimester, plan, intakeKey) {
     if (!hasFeature('riwe')) return false;
+    if (hasRiweViaRpl(plan)) return false;
     if (isTrimesterBlocked(plan, trimester)) return false;
-    const starts = riweStartTrimesters(plan, intakeKey);
-    const firstStart = starts[0];
-    if (trimester !== firstStart) return false;
-    if (!meetsRiwePrereq(plan, trimester)) return false;
-    if (plan.riweAt != null && plan.riweAt !== trimester) return false;
-    return true;
+    if (plan.riweAt != null) return plan.riweAt === trimester;
+    return riweStartTrimesters(plan, intakeKey).includes(trimester);
   }
 
   function riweCellTrimesters(plan, intakeKey) {
-    const span = riweSpanTrimesters(plan, intakeKey);
-    if (span.length) return new Set(span);
-    const slots = riweCalendarSlots(plan, intakeKey);
-    const duration = riweDurationTrimesters();
-    return new Set(slots.slice(0, duration));
+    if (plan.riweAt != null) {
+      return new Set(riweSpanTrimesters(plan, intakeKey));
+    }
+    // Offer RIWE on every remaining valid start so it can be deferred forward.
+    return new Set(riweStartTrimesters(plan, intakeKey));
   }
 
   function lastRiweTrimester(plan, intakeKey) {
@@ -896,6 +1098,7 @@
 
   function isRiweCompleteBefore(plan, intakeKey, trimester) {
     if (!hasFeature('riwe')) return true;
+    if (hasRiweViaRpl(plan)) return true;
     const last = lastRiweTrimester(plan, intakeKey);
     if (last == null) return false;
     return trimester > last;
@@ -924,15 +1127,56 @@
   }
 
   function canShowCapstoneOption(plan, trimester, intakeKey) {
+    if (isPlanningDelay(plan, trimester)) return false;
     if (!isRiweCompleteBefore(plan, intakeKey, trimester)) return false;
     return canStartCapstone(plan, trimester) && meetsCapstonePrereq(plan, trimester);
   }
 
+  function capstoneDurationTrimesters() {
+    return (DATA.prerequisites.capstone && DATA.prerequisites.capstone.durationTrimesters) || 3;
+  }
+
+  /** Capstone may start in any eligible trimester once criteria are met. */
+  function capstoneStartTrimesters(plan, intakeKey) {
+    const duration = capstoneDurationTrimesters();
+    const starts = [];
+    for (let t = 1; t <= DATA.maxTotalTrimesters; t++) {
+      if (!canShowCapstoneOption(plan, t, intakeKey)) continue;
+      if (collectNonDelaySpan(plan, t, duration).length >= duration) starts.push(t);
+    }
+    return starts;
+  }
+
   function capstoneTrimestersFor(plan, intakeKey, maxTrimester) {
+    const duration = capstoneDurationTrimesters();
+    if (plan.capstoneAt != null) {
+      return collectNonDelaySpan(plan, plan.capstoneAt, duration).filter((t) => t <= maxTrimester);
+    }
+    // Preview earliest eligible span when not yet placed (legacy boolean on).
+    if (plan.capstone) {
+      const starts = capstoneStartTrimesters(plan, intakeKey);
+      if (starts.length) {
+        return collectNonDelaySpan(plan, starts[0], duration).filter((t) => t <= maxTrimester);
+      }
+    }
+    // Fall back to intake study indices for programmes that still use fixed slots.
     const indices = DATA.intakes[intakeKey].capstoneTrimesters || [];
     return indices
       .map((st) => calendarTrimesterForStudyIndex(plan, st))
       .filter((t) => t != null && t <= maxTrimester);
+  }
+
+  function canAssignCapstone(trimester, plan, intakeKey) {
+    if (!hasFeature('capstone')) return false;
+    if (plan.capstoneAt != null) return plan.capstoneAt === trimester;
+    return capstoneStartTrimesters(plan, intakeKey).includes(trimester);
+  }
+
+  function capstoneCellTrimesters(plan, intakeKey, maxTrimester) {
+    if (plan.capstoneAt != null || plan.capstone) {
+      return new Set(capstoneTrimestersFor(plan, intakeKey, maxTrimester));
+    }
+    return new Set(capstoneStartTrimesters(plan, intakeKey).filter((t) => t <= maxTrimester));
   }
 
   function cumulativeCredits(plan, intakeKey, throughTrimester) {
@@ -975,15 +1219,18 @@
       if (plan.careerCatalystAt === t && !ccCounted) {
         total += DATA.wfeCcCredits;
         ccCounted = true;
-      } else if (!ccCounted && rplWfeAt(plan, t)) {
-        total += rplWfeCredits();
+      } else if (!ccCounted && rplWfeAt(plan, t) > 0) {
+        total += Math.min(DATA.wfeCcCredits || 10, totalWfeRplCredits(plan));
         ccCounted = true;
       }
       if (riweSpan.includes(t) && !isOnLeave(plan, t)) {
         total += riwePer;
+      } else if (!riweSpan.length && hasRiweViaRpl(plan) && rplWfeAt(plan, t) > 0 && t === 1) {
+        // Count RIWE-from-RPL once at first WFE RPL trimester when RIWE isn't scheduled.
+        total += riweFromRpl(plan);
       }
 
-      if (plan.capstone && capCal.includes(t) && !capCounted) {
+      if ((plan.capstone || plan.capstoneAt != null) && capCal.includes(t) && !capCounted) {
         if (t === capCal[0]) {
           total += DATA.capstoneCredits;
           capCounted = true;
@@ -999,11 +1246,12 @@
     if (plan.reattemptMc && plan.reattemptMc[idx]) return true;
     if (plan.remoduleMc && plan.remoduleMc[idx]) return true;
     if (plan.careerCatalystAt === trimester) return true;
-    if (isRiweActiveTrimester(plan, intakeKey, trimester)) return true;
-    const capTs = capstoneTrimestersFor(plan, intakeKey, DATA.maxTotalTrimesters);
-    if (plan.capstone && capTs.includes(trimester)) return true;
+    if (plan.riweAt != null && isRiweActiveTrimester(plan, intakeKey, trimester)) return true;
+    if ((plan.capstone || plan.capstoneAt != null) && capstoneTrimestersFor(plan, intakeKey, DATA.maxTotalTrimesters).includes(trimester)) {
+      return true;
+    }
     if (rplCreditsAt(plan, trimester) > 0) return true;
-    if (rplWfeAt(plan, trimester)) return true;
+    if (rplWfeAt(plan, trimester) > 0) return true;
     if (isOnLeave(plan, trimester)) return true;
     if (isOnReattempt(plan, trimester)) return true;
     if (isOnRemodule(plan, trimester)) return true;
@@ -1092,19 +1340,23 @@
   }
 
   function creditBreakdown(plan) {
+    migrateRplShape(plan);
     const countedMc = new Set();
     let mc = 0;
     let foundation = 0;
     let stackable = 0;
     let wfeCc = 0;
     if (plan.careerCatalystAt != null) wfeCc = DATA.wfeCcCredits;
-    else if ((plan.rplWfe || []).some(Boolean)) wfeCc = rplWfeCredits();
+    else wfeCc = wfeCcFromRpl(plan);
+
     let riwe = 0;
     if (plan.riweAt != null) {
       const duration = (DATA.prerequisites.wfeRiwe && DATA.prerequisites.wfeRiwe.durationTrimesters) || 2;
       riwe = duration * riweCreditsPerTrimester();
+    } else {
+      riwe = riweFromRpl(plan);
     }
-    let capstone = plan.capstone ? DATA.capstoneCredits : 0;
+    let capstone = plan.capstone || plan.capstoneAt != null ? DATA.capstoneCredits : 0;
     let rpl = 0;
 
     addUniqueMcCredits(plan, countedMc, (c) => {
@@ -1113,9 +1365,31 @@
       else stackable += c.credits;
     });
 
+    // Partial MC RPL (and multi-MC RPL that isn't a single full exemption).
+    (plan.rplSelections || []).forEach((sels) => {
+      (sels || []).forEach((sel) => {
+        const c = courseById(sel.courseId);
+        const cr = selectionCredits(sel);
+        if (!c || cr <= 0) return;
+        if (cr >= (c.credits || DATA.mcCredits || 18)) {
+          if (!countedMc.has(c.id)) {
+            countedMc.add(c.id);
+            mc += c.credits;
+            if (isFoundation(c)) foundation += c.credits;
+            else stackable += c.credits;
+          }
+        } else if (!countedMc.has(c.id)) {
+          // Only count partial RPL if the course isn't already taken/passed on the timeline.
+          rpl += cr;
+        }
+      });
+    });
+
+    // Legacy rplCredits without selections
     (plan.rplCredits || []).forEach((cr, i) => {
       const credits = cr || 0;
       if (credits <= 0) return;
+      if ((plan.rplSelections?.[i] || []).length) return;
       const id = plan.rplMc && plan.rplMc[i];
       if (id && credits >= (DATA.mcCredits || 18)) {
         if (!countedMc.has(id)) {
@@ -1268,11 +1542,15 @@
     }
 
     if (hasFeature('riwe')) {
-      const riweDone = plan.riweAt != null;
+      const riweDone = plan.riweAt != null || hasRiweViaRpl(plan);
       raw.push({
         id: 'riwe',
         label: componentName('riwe'),
-        progress: riweDone ? `${bd.riwe}/${DATA.riweCredits} cr` : 'Not started',
+        progress: riweDone
+          ? hasRiweViaRpl(plan) && plan.riweAt == null
+            ? `${bd.riwe}/${DATA.riweCredits} cr (RPL)`
+            : `${bd.riwe}/${DATA.riweCredits} cr`
+          : 'Not started',
         done: riweDone,
         partial: false,
         trimester: plan.riweAt,
@@ -1384,10 +1662,16 @@
           msg: `Trimester ${t}: MC, Reattempt, and Remodule must be different courses in the same trimester.`,
         });
       }
+      if (hasFeature('reattempt') && isOnReattempt(plan, t) && plan.mc?.[idx]) {
+        issues.push({
+          type: 'error',
+          msg: `Trimester ${t}: Reattempt replaces the micro-credential slot — clear the MC or turn off reattempt.`,
+        });
+      }
       if (hasFeature('reattempt') && isOnReattempt(plan, t) && !plan.reattemptMc?.[idx]) {
         issues.push({
           type: 'warn',
-          msg: `Trimester ${t}: Reattempt enabled — select a course in the offering window.`,
+          msg: `Trimester ${t}: Reattempt enabled — no valid module to reattempt in the offering window.`,
         });
       }
       if (hasFeature('remodule') && isOnRemodule(plan, t) && !plan.remoduleMc?.[idx]) {
@@ -1437,8 +1721,14 @@
       } else if (plan.careerCatalystAt != null && isOnLeave(plan, plan.careerCatalystAt)) {
         issues.push({ type: 'error', msg: `${ccName} cannot be scheduled on a leave trimester.` });
       }
-      if (plan.careerCatalystAt != null && (plan.rplWfe || []).some(Boolean)) {
+      if (plan.careerCatalystAt != null && totalWfeRplCredits(plan) > 0) {
         issues.push({ type: 'error', msg: `${ccName} cannot combine scheduled CC with WFE RPL.` });
+      }
+      if (totalWfeRplCredits(plan) > rplWfeMaxCredits()) {
+        issues.push({
+          type: 'error',
+          msg: `WFE RPL ${totalWfeRplCredits(plan)} cr exceeds maximum ${rplWfeMaxCredits()} cr.`,
+        });
       }
     }
 
@@ -1532,9 +1822,9 @@
     }
 
     if (hasFeature('riwe')) {
-      if (plan.riweAt == null) {
-        issues.push({ type: 'warn', msg: `${riweName} not marked (study Year 2 only).` });
-      } else {
+      if (plan.riweAt == null && !hasRiweViaRpl(plan)) {
+        issues.push({ type: 'warn', msg: `${riweName} not marked — schedule in any eligible trimester, or cover with WFE RPL (20 cr).` });
+      } else if (plan.riweAt != null) {
         if (!canOfferRiwe(plan, plan.riweAt)) {
           issues.push({ type: 'error', msg: `${riweName} must be scheduled in study Year ${DATA.constraints.wfeRiweYear || 2} or later.` });
         }
@@ -1542,7 +1832,7 @@
         if (!riweStarts.includes(plan.riweAt)) {
           issues.push({
             type: 'error',
-            msg: `${riweName} must start after at least 3 study trimesters (earliest: trimester ${riweStarts[0] || '—'}).`,
+            msg: `${riweName} start trimester ${plan.riweAt} is not eligible (valid starts: ${riweStarts.length ? riweStarts.join(', ') : 'none'}).`,
           });
         }
         if (!meetsRiwePrereq(plan, plan.riweAt)) {
@@ -1609,8 +1899,8 @@
       errors.length === 0 &&
       counts.mc === DATA.mcCount &&
       (!hasFeature('wfeCc') || hasCareerCatalystCredit(plan)) &&
-      (!hasFeature('riwe') || plan.riweAt != null) &&
-      (!hasFeature('capstone') || plan.capstone) &&
+      (!hasFeature('riwe') || plan.riweAt != null || hasRiweViaRpl(plan)) &&
+      (!hasFeature('capstone') || plan.capstone || plan.capstoneAt != null) &&
       breakdown.total === DATA.totalCredits;
 
     return { counts, breakdown, issues, ready };
@@ -1659,11 +1949,16 @@
       hasFeature('riwe') && intake.wfeRiweTrimesters && intake.wfeRiweTrimesters.length
         ? calendarTrimesterForStudyIndex(noDelays, intake.wfeRiweTrimesters[0])
         : null;
+    let capstoneAt = null;
+    if (hasFeature('capstone') && intake.capstoneTrimesters && intake.capstoneTrimesters.length) {
+      capstoneAt = calendarTrimesterForStudyIndex(noDelays, intake.capstoneTrimesters[0]);
+    }
     return {
       mc,
       careerCatalystAt: hasFeature('wfeCc') ? careerCatalystAt : null,
       riweAt,
       capstone: hasFeature('capstone'),
+      capstoneAt: hasFeature('capstone') ? capstoneAt : null,
       leave: noDelays.leave,
       reattempt: noDelays.reattempt,
       remodule: noDelays.remodule,
@@ -1674,7 +1969,8 @@
       remoduleFail: new Array(DATA.maxTotalTrimesters).fill(false),
       rplCredits: new Array(DATA.maxTotalTrimesters).fill(0),
       rplMc: new Array(DATA.maxTotalTrimesters).fill(null),
-      rplWfe: new Array(DATA.maxTotalTrimesters).fill(false),
+      rplSelections: new Array(DATA.maxTotalTrimesters).fill(null).map(() => []),
+      rplWfe: new Array(DATA.maxTotalTrimesters).fill(0),
     };
   }
 
@@ -1794,8 +2090,11 @@
     }
 
     if (hasFeature('capstone')) {
-      const capTs = capstoneTrimestersFor(plan, intakeKey, DATA.maxCoreTrimesters);
-      plan.capstone = capTs.some((t) => canShowCapstoneOption(plan, t, intakeKey));
+      const starts = capstoneStartTrimesters(plan, intakeKey);
+      if (starts.length) {
+        plan.capstoneAt = starts[0];
+        plan.capstone = true;
+      }
     }
 
     return plan;
@@ -1820,9 +2119,16 @@
   }
 
   function coursesForRpl(plan, trimester) {
+    migrateRplShape(plan);
     const completed = uniqueMcIds(plan);
-    const current = rplMcAt(plan, trimester);
-    return DATA.courses.filter((c) => !completed.has(c.id) || c.id === current);
+    const currentSels = rplSelectionsAt(plan, trimester);
+    const currentIds = new Set(currentSels.map((s) => s.courseId));
+    return DATA.courses.filter((c) => {
+      if (currentIds.has(c.id)) return true;
+      // Allow partial RPL top-ups for courses not yet fully completed
+      if (completed.has(c.id) && courseRemainingCredits(plan, c.id) <= 0) return false;
+      return true;
+    });
   }
 
   async function loadData(programId) {
@@ -1921,8 +2227,15 @@
     getDefaultCohortYear,
     sanitizePlanSchedule,
     rplMaxPerTrimester,
+    rplMaxMcPerTrimester,
     rplCreditsAt,
     rplMcAt,
+    rplSelectionsAt,
+    setRplSelections,
+    courseUnits,
+    courseRplCredits,
+    courseRemainingCredits,
+    selectionCredits,
     cycleRplCredits,
     coursesForRpl,
     isTrimesterBlocked,
@@ -1939,11 +2252,30 @@
     trimesterActivityCredits,
     totalRplCredits,
     rplMaxTotalCredits,
-    rplWfeCredits,
+    rplWfeCredits: rplWfeBlockCredits,
+    rplWfeBlockCredits,
+    rplWfeMaxCredits,
+    rplWfeCreditSteps,
     rplWfeAt,
     cycleRplWfe,
+    totalWfeRplCredits,
+    wfeCcFromRpl,
+    riweFromRpl,
+    hasRiweViaRpl,
     hasCareerCatalystCredit,
+    mcQuotaFilled,
+    migrateRplShape,
+    rplModuleUnitCredits,
     isOnLeaveOnly,
+    carryModuleIntoTrimester,
+    isFailedAttempt,
+    setSlotFail,
+    clearSlotFail,
+    failedCourseIds,
+    canAssignCapstone,
+    capstoneStartTrimesters,
+    capstoneCellTrimesters,
+    capstoneDurationTrimesters,
     suggestedExtensionTrimesters,
     allVisibleTrimestersOccupied,
     componentAvailability,
@@ -1955,12 +2287,7 @@
     formatCatalogRefLabel,
     programmePathMilestones,
     countMcCategories,
-    isFailedAttempt,
-    setSlotFail,
-    clearSlotFail,
     courseHasPassedAttempt,
-    failedCourseIds,
-    carryModuleIntoTrimester,
     EMPTY,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -260,6 +260,9 @@
       border-style: dashed;
     }
     .tile.reattempt.selected { border-style: solid; color: var(--text); }
+    .tile.reattempt-locked {
+      cursor: default;
+    }
     .tile.reattempt-ghost {
       background: #e4e4e4;
       color: #6b6b6b;
@@ -377,6 +380,69 @@
       width: 100%;
     }
     .rpl-pick:hover { background: var(--rpl-tile-bg); }
+    .rpl-module-dialog {
+      border: none;
+      border-radius: 12px;
+      padding: 0;
+      max-width: min(36rem, 94vw);
+      background: transparent;
+    }
+    .rpl-module-dialog::backdrop { background: rgba(0,0,0,0.45); }
+    .rpl-module-dialog-inner {
+      background: var(--panel, #fff);
+      color: var(--text);
+      padding: 1.1rem 1.2rem 1rem;
+      border-radius: 12px;
+      border: 1px solid var(--border, #ddd);
+      max-height: 80vh;
+      overflow: auto;
+    }
+    .rpl-module-dialog-inner h3 { margin: 0 0 0.35rem; font-size: 1.05rem; }
+    .rpl-module-dialog-note { margin: 0 0 0.6rem; font-size: 0.82rem; color: var(--muted); }
+    .rpl-module-summary {
+      font-size: 0.85rem;
+      font-weight: 600;
+      margin-bottom: 0.65rem;
+    }
+    .rpl-course-block { margin: 0.35rem 0; border: 1px solid var(--border, #ddd); border-radius: 8px; padding: 0.35rem 0.5rem; }
+    .rpl-course-block summary {
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      gap: 0.75rem;
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+    .rpl-course-cr { color: var(--muted); font-weight: 500; white-space: nowrap; }
+    .rpl-unit-grid { display: grid; gap: 0.25rem; margin-top: 0.45rem; }
+    .rpl-unit {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.82rem;
+      padding: 0.2rem 0.3rem;
+      border-radius: 6px;
+    }
+    .rpl-unit.on { background: var(--rpl-tile-bg); }
+    .rpl-unit em { color: var(--muted); font-style: normal; margin-left: auto; }
+    .rpl-module-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 0.45rem;
+      margin-top: 0.85rem;
+    }
+    .rpl-module-actions button {
+      border-radius: 8px;
+      border: 1px solid var(--border, #ccc);
+      padding: 0.4rem 0.75rem;
+      cursor: pointer;
+      background: var(--text);
+      color: #fff;
+    }
+    .rpl-module-actions button.secondary {
+      background: transparent;
+      color: var(--text);
+    }
     .header-sit-brand {
       margin: 0;
       font-size: 0.76rem;
@@ -2401,8 +2467,8 @@
       </div>
     </dialog>
 
-  <script src="data-embed.js?v=19"></script>
-  <script src="planner.js?v=19"></script>
+  <script src="data-embed.js?v=22"></script>
+  <script src="planner.js?v=22"></script>
   <script>
     let data, plan, intakeKey, startYear, programId;
     let creditsWereComplete = false;
@@ -2662,7 +2728,7 @@
         plan.remoduleMc = new Array(data.maxTotalTrimesters).fill(CSMPlanner.EMPTY);
       }
       if (!plan.rplWfe) {
-        plan.rplWfe = new Array(data.maxTotalTrimesters).fill(false);
+        plan.rplWfe = new Array(data.maxTotalTrimesters).fill(0);
       }
       while (plan.reattemptMc.length < data.maxTotalTrimesters) {
         plan.reattemptMc.push(CSMPlanner.EMPTY);
@@ -2671,14 +2737,22 @@
         plan.remoduleMc.push(CSMPlanner.EMPTY);
       }
       while (plan.rplWfe.length < data.maxTotalTrimesters) {
-        plan.rplWfe.push(false);
+        plan.rplWfe.push(0);
       }
+      if (!plan.rplSelections) {
+        plan.rplSelections = new Array(data.maxTotalTrimesters).fill(null).map(() => []);
+      }
+      while (plan.rplSelections.length < data.maxTotalTrimesters) {
+        plan.rplSelections.push([]);
+      }
+      if (plan.capstoneAt === undefined) plan.capstoneAt = null;
       if (!plan.mcFail) plan.mcFail = new Array(data.maxTotalTrimesters).fill(false);
       if (!plan.reattemptFail) plan.reattemptFail = new Array(data.maxTotalTrimesters).fill(false);
       if (!plan.remoduleFail) plan.remoduleFail = new Array(data.maxTotalTrimesters).fill(false);
       while (plan.mcFail.length < data.maxTotalTrimesters) plan.mcFail.push(false);
       while (plan.reattemptFail.length < data.maxTotalTrimesters) plan.reattemptFail.push(false);
       while (plan.remoduleFail.length < data.maxTotalTrimesters) plan.remoduleFail.push(false);
+      if (CSMPlanner.migrateRplShape) CSMPlanner.migrateRplShape(plan);
     }
 
     function applyAutoExtension() {
@@ -2719,7 +2793,8 @@
         plan.rplCredits[idx] = 0;
         plan.rplMc[idx] = null;
       }
-      if (plan.rplWfe) plan.rplWfe[idx] = false;
+      if (plan.rplSelections) plan.rplSelections[idx] = [];
+      if (plan.rplWfe) plan.rplWfe[idx] = 0;
     }
 
     function maxTrimestersVisible() {
@@ -3556,7 +3631,8 @@ ${cloneExportContent()}
       if (CSMPlanner.hasFeature('remodule') && (plan.remodule || []).some(Boolean)) return true;
       if (CSMPlanner.hasFeature('rpl')) {
         if ((plan.rplCredits || []).some((cr) => cr > 0)) return true;
-        if ((plan.rplWfe || []).some(Boolean)) return true;
+        if ((plan.rplWfe || []).some((v) => !!v && v !== 0)) return true;
+        if ((plan.rplSelections || []).some((sels) => Array.isArray(sels) && sels.length)) return true;
       }
       return false;
     }
@@ -3702,6 +3778,15 @@ ${cloneExportContent()}
         });
         body.appendChild(cumRow);
 
+        if (CSMPlanner.hasFeature('rpl')) {
+          const rplRow = document.createElement('tr');
+          rplRow.className = 'rpl-row timeline-advanced-section';
+          rplRow.innerHTML =
+            '<td class="row-label">RPL<span class="row-label-hint">MC ≤2 · WFE ≤20 · max 24 cr</span></td>';
+          appendTriColumns(rplRow, maxT, (t) => buildRplCell(t, ayGroups));
+          body.appendChild(rplRow);
+        }
+
         const leaveRow = document.createElement('tr');
         leaveRow.className = 'leave-row timeline-advanced-section';
         leaveRow.innerHTML = '<td class="row-label">Leave of<br>Absence</td>';
@@ -3722,14 +3807,6 @@ ${cloneExportContent()}
           remoduleRow.innerHTML = '<td class="row-label">Remodule</td>';
           appendTriColumns(remoduleRow, maxT, (t) => buildRemoduleCell(t, ayGroups));
           body.appendChild(remoduleRow);
-        }
-
-        if (CSMPlanner.hasFeature('rpl')) {
-          const rplRow = document.createElement('tr');
-          rplRow.className = 'rpl-row timeline-advanced-section';
-          rplRow.innerHTML = '<td class="row-label">RPL<span class="row-label-hint">max 24 cr</span></td>';
-          appendTriColumns(rplRow, maxT, (t) => buildRplCell(t, ayGroups));
-          body.appendChild(rplRow);
         }
       }
     }
@@ -3853,8 +3930,8 @@ ${cloneExportContent()}
         trimester < 2
           ? 'Reattempt needs a prior trimester with a module'
           : on
-            ? 'Reattempt active — module appears in Micro-credential row — click to clear'
-            : 'Mark reattempt — choose the module in the Micro-credential row';
+            ? 'Reattempt on — Micro-credential row is locked to that module — click to clear'
+            : 'Mark reattempt — locks the Micro-credential row to the prior module';
       if (trimester >= 2) tile.addEventListener('click', () => toggleReattempt(trimester));
       else tile.classList.add('slot-muted');
       grid.appendChild(tile);
@@ -3919,21 +3996,135 @@ ${cloneExportContent()}
 
     function openRplMcPicker(trimester) {
       const idx = trimester - 1;
-      const options = CSMPlanner.coursesForRpl(plan, trimester);
-      if (!options.length) {
-        alert('No micro-credentials available for RPL exemption.');
+      const maxMc = CSMPlanner.rplMaxMcPerTrimester();
+      const courses = CSMPlanner.coursesForRpl(plan, trimester);
+      const existing = CSMPlanner.rplSelectionsAt(plan, trimester).map((sel) => ({
+        courseId: sel.courseId,
+        unitIds: new Set(sel.unitIds || []),
+      }));
+      // Include courses already selected even if completed elsewhere filter would hide them
+      existing.forEach((sel) => {
+        if (!courses.some((c) => c.id === sel.courseId)) {
+          const c = CSMPlanner.courseById
+            ? CSMPlanner.courseById(sel.courseId)
+            : (data.courses || []).find((x) => x.id === sel.courseId);
+          if (c) courses.unshift(c);
+        }
+      });
+      if (!courses.length) {
+        alert('No micro-credentials available for RPL.');
         return;
       }
-      const names = options.map((c, i) => `${i + 1}. ${c.name}`).join('\n');
-      const choice = prompt(
-        `Select exempted micro-credential (Trimester ${trimester}):\n\n${names}\n\nEnter number (1–${options.length}), or cancel:`
-      );
-      if (choice == null || choice.trim() === '') return;
-      const n = parseInt(choice, 10);
-      if (n >= 1 && n <= options.length) {
-        plan.rplMc[idx] = options[n - 1].id;
-        render();
+
+      let dialog = document.getElementById('rplModuleDialog');
+      if (!dialog) {
+        dialog = document.createElement('dialog');
+        dialog.id = 'rplModuleDialog';
+        dialog.className = 'rpl-module-dialog';
+        document.body.appendChild(dialog);
       }
+
+      const draft = courses.map((c) => {
+        const prev = existing.find((s) => s.courseId === c.id);
+        return {
+          course: c,
+          units: CSMPlanner.courseUnits(c),
+          selected: new Set(prev ? [...prev.unitIds] : []),
+        };
+      });
+
+      function draftCredits() {
+        return draft.reduce((sum, d) => {
+          d.units.forEach((u) => {
+            if (d.selected.has(u.id)) sum += u.credits;
+          });
+          return sum;
+        }, 0);
+      }
+
+      function selectedCourseCount() {
+        return draft.filter((d) => d.selected.size > 0).length;
+      }
+
+      function renderDialog() {
+        const cr = draftCredits();
+        const mcCount = selectedCourseCount();
+        dialog.innerHTML =
+          `<div class="rpl-module-dialog-inner">` +
+          `<h3>MC RPL — Trimester ${trimester}</h3>` +
+          `<p class="rpl-module-dialog-note">Select modules within up to <strong>${maxMc}</strong> micro-credentials. Each module is ${CSMPlanner.rplModuleUnitCredits ? CSMPlanner.rplModuleUnitCredits() : 3} cr. Full MC = all modules.</p>` +
+          `<div class="rpl-module-summary">${cr} cr selected · ${mcCount}/${maxMc} micro-credentials</div>` +
+          `<div class="rpl-module-list">` +
+          draft
+            .map((d, di) => {
+              const cCr = [...d.selected].reduce((s, id) => {
+                const u = d.units.find((x) => x.id === id);
+                return s + (u ? u.credits : 0);
+              }, 0);
+              const full = cCr >= (d.course.credits || 18);
+              const rem = Math.max(0, (d.course.credits || 18) - cCr);
+              return (
+                `<details class="rpl-course-block" ${d.selected.size ? 'open' : ''}>` +
+                `<summary><span>${escapeHtml(d.course.name)}</span>` +
+                `<span class="rpl-course-cr">${cCr}/${d.course.credits} cr${full ? ' · full' : rem && cCr ? ` · ${rem} left` : ''}</span></summary>` +
+                `<div class="rpl-unit-grid">` +
+                d.units
+                  .map((u) => {
+                    const on = d.selected.has(u.id);
+                    return `<label class="rpl-unit${on ? ' on' : ''}"><input type="checkbox" data-di="${di}" data-uid="${escapeHtml(u.id)}" ${on ? 'checked' : ''}/> ${escapeHtml(u.name)} <em>${u.credits} cr</em></label>`;
+                  })
+                  .join('') +
+                `</div></details>`
+              );
+            })
+            .join('') +
+          `</div>` +
+          `<div class="rpl-module-actions">` +
+          `<button type="button" class="secondary" data-act="clear">Clear</button>` +
+          `<button type="button" class="secondary" data-act="cancel">Cancel</button>` +
+          `<button type="button" data-act="save">Apply RPL</button>` +
+          `</div></div>`;
+
+        dialog.querySelectorAll('input[type="checkbox"]').forEach((input) => {
+          input.addEventListener('change', () => {
+            const di = parseInt(input.dataset.di, 10);
+            const uid = input.dataset.uid;
+            const d = draft[di];
+            if (input.checked) {
+              if (!d.selected.size && selectedCourseCount() >= maxMc) {
+                input.checked = false;
+                alert(`RPL is limited to ${maxMc} micro-credentials per trimester.`);
+                return;
+              }
+              d.selected.add(uid);
+            } else {
+              d.selected.delete(uid);
+            }
+            renderDialog();
+          });
+        });
+        dialog.querySelector('[data-act="clear"]').onclick = () => {
+          draft.forEach((d) => d.selected.clear());
+          renderDialog();
+        };
+        dialog.querySelector('[data-act="cancel"]').onclick = () => dialog.close();
+        dialog.querySelector('[data-act="save"]').onclick = () => {
+          const sels = draft
+            .filter((d) => d.selected.size)
+            .map((d) => ({ courseId: d.course.id, unitIds: [...d.selected] }));
+          const total = sels.reduce((s, sel) => s + CSMPlanner.selectionCredits(sel), 0);
+          if (total > CSMPlanner.rplMaxPerTrimester()) {
+            alert(`MC RPL ${total} cr exceeds the ${CSMPlanner.rplMaxPerTrimester()} cr per-trimester activity budget for RPL alone.`);
+            return;
+          }
+          CSMPlanner.setRplSelections(plan, trimester, sels);
+          dialog.close();
+          render();
+        };
+      }
+
+      renderDialog();
+      if (!dialog.open) dialog.showModal();
     }
 
     function buildRplCell(trimester, ayGroups) {
@@ -3943,57 +4134,53 @@ ${cloneExportContent()}
       grid.className = 'tile-grid';
       const idx = trimester - 1;
       const credits = CSMPlanner.rplCreditsAt(plan, trimester);
-      const mcId = CSMPlanner.rplMcAt(plan, trimester);
-      const wfeOn = CSMPlanner.rplWfeAt(plan, trimester);
-      const maxCr = CSMPlanner.rplMaxPerTrimester();
+      const sels = CSMPlanner.rplSelectionsAt(plan, trimester);
+      const wfeCr = CSMPlanner.rplWfeAt(plan, trimester);
       const ccName = CSMPlanner.componentName('wfe_cc');
+      const wfeMax = CSMPlanner.rplWfeMaxCredits();
 
-      if (credits > 0) {
-        let label = `MC\n${credits} cr`;
-        if (mcId && credits >= (data.mcCredits || 18)) {
-          const info = CSMPlanner.selectionLabel(mcId);
-          if (info) label = `MC\n${info.name.split(' ')[0]}`;
-        }
+      if (credits > 0 || sels.length) {
+        const names = sels
+          .map((sel) => {
+            const info = CSMPlanner.selectionLabel(sel.courseId);
+            const cr = CSMPlanner.selectionCredits(sel);
+            const rem = CSMPlanner.courseRemainingCredits(plan, sel.courseId);
+            const short = info ? info.name.split(' ')[0] : sel.courseId;
+            return rem > 0 && cr < (info ? data.mcCredits || 18 : 18)
+              ? `${short} ${cr}cr (${rem} left)`
+              : `${short} ${cr}cr`;
+          })
+          .join('\n');
+        const label = names || `MC\n${credits} cr`;
         const tile = makeTile(label, 'rpl', true);
-        tile.title = `MC RPL: ${credits} cr (steps of 3, max 18) — click to cycle`;
-        tile.addEventListener('click', () => {
-          plan.rplCredits[idx] = CSMPlanner.cycleRplCredits(credits);
-          if (plan.rplCredits[idx] < (data.mcCredits || 18)) plan.rplMc[idx] = null;
-          render();
-        });
+        tile.title = `MC RPL: ${credits} cr — click to edit modules`;
+        tile.addEventListener('click', () => openRplMcPicker(trimester));
         grid.appendChild(tile);
-        if (credits >= (data.mcCredits || 18)) {
-          const pickBtn = document.createElement('button');
-          pickBtn.type = 'button';
-          pickBtn.className = 'rpl-pick';
-          pickBtn.textContent = mcId ? 'Change MC' : 'Pick MC';
-          pickBtn.title = 'Select exempted micro-credential (18 cr = full MC)';
-          pickBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            openRplMcPicker(trimester);
-          });
-          grid.appendChild(pickBtn);
-        }
       } else {
         const tile = makeTile('MC RPL', 'rpl', false);
         tile.classList.add('option', 'compact');
-        tile.title = `MC RPL — click to add (3–18 cr, steps of 3)`;
-        tile.addEventListener('click', () => {
-          plan.rplCredits[idx] = CSMPlanner.cycleRplCredits(0);
-          render();
-        });
+        tile.title = `MC RPL — pick modules (up to ${CSMPlanner.rplMaxMcPerTrimester()} MCs, max ${CSMPlanner.rplMaxPerTrimester()} cr/trimester)`;
+        tile.addEventListener('click', () => openRplMcPicker(trimester));
         grid.appendChild(tile);
       }
 
-      const wfeTile = makeTile(wfeOn ? 'WFE 10' : 'WFE RPL', 'rpl', wfeOn);
+      const wfeLabel = wfeCr > 0 ? `WFE ${wfeCr}` : 'WFE RPL';
+      const wfeTile = makeTile(wfeLabel, 'rpl', wfeCr > 0);
       wfeTile.classList.add('compact');
-      if (!wfeOn) wfeTile.classList.add('option');
-      wfeTile.title = wfeOn
-        ? `${ccName} RPL (10 cr) — click to remove`
-        : `Add ${ccName} RPL (10 cr)`;
+      if (!wfeCr) wfeTile.classList.add('option');
+      wfeTile.title =
+        wfeCr > 0
+          ? `WFE RPL ${wfeCr} cr (max ${wfeMax}: CC ${data.wfeCcCredits || 10} + RIWE ${data.riweCredits || 10}) — click to cycle`
+          : `Add WFE RPL (up to ${wfeMax} cr total across plan)`;
       wfeTile.addEventListener('click', () => {
         if (plan.careerCatalystAt != null) return;
-        plan.rplWfe[idx] = CSMPlanner.cycleRplWfe(wfeOn);
+        const next = CSMPlanner.cycleRplWfe(wfeCr);
+        const others = CSMPlanner.totalWfeRplCredits(plan) - wfeCr;
+        if (others + next > wfeMax) {
+          plan.rplWfe[idx] = Math.max(0, wfeMax - others);
+        } else {
+          plan.rplWfe[idx] = next;
+        }
         render();
       });
       if (plan.careerCatalystAt != null) wfeTile.classList.add('slot-muted');
@@ -4027,26 +4214,20 @@ ${cloneExportContent()}
 
       const onReattempt = CSMPlanner.isOnReattempt(plan, trimester);
 
-      // Reattempt trimester: only the reattempt module in the MC row — no new MC options.
+      // Reattempt trimester: locked to the reattempt module — no new MC pick in this cell.
       if (onReattempt) {
         const reattemptId = CSMPlanner.ensureReattemptCourse(plan, trimester, intakeKey);
         if (reattemptId) {
           const info = CSMPlanner.selectionLabel(reattemptId);
           const tile = makeTile(info.name, info.kind, true);
-          tile.classList.add('reattempt');
+          tile.classList.add('reattempt', 'reattempt-locked');
           addTileSticker(tile, reattemptStickerLabel(reattemptId), 'reattempt');
-          tile.title = `${info.name} — reattempt — click to clear`;
-          tile.addEventListener('click', () => {
-            plan.reattemptMc[idx] = CSMPlanner.EMPTY;
-            plan.reattempt[idx] = false;
-            if (plan.reattemptFail) plan.reattemptFail[idx] = false;
-            render();
-          });
+          tile.title = `${info.name} — reattempt (turn off Reattempt in options to change)`;
           bindOutcomeMenu(tile, 'reattempt', trimester);
           applyFailVisual(tile, 'reattempt', trimester);
           grid.appendChild(tile);
         } else {
-          appendEmptySlot(grid, 'No module available to reattempt this trimester');
+          appendEmptySlot(grid, 'No module available to reattempt — turn off Reattempt to choose a micro-credential');
         }
         td.appendChild(grid);
         finishTriCell(td, trimester, ayGroups);
@@ -4054,10 +4235,18 @@ ${cloneExportContent()}
       }
 
       const current = plan.mc[idx];
+      const quotaFull = CSMPlanner.mcQuotaFilled(plan);
       if (current) {
         const info = CSMPlanner.selectionLabel(current);
+        const rem = CSMPlanner.courseRemainingCredits(plan, current);
+        const fullCr = info && (data.courses.find((c) => c.id === current)?.credits || data.mcCredits || 18);
         const tile = makeTile(info.name, info.kind, true);
-        tile.title = info.name + ' — click to remove';
+        if (rem > 0 && rem < fullCr) {
+          addTileSticker(tile, `${rem} cr left`, 'reattempt');
+          tile.title = `${info.name} — ${rem} credits remaining after RPL — click to remove`;
+        } else {
+          tile.title = info.name + ' — click to remove';
+        }
         tile.addEventListener('click', () => {
           plan.mc[idx] = CSMPlanner.EMPTY;
           if (plan.mcFail) plan.mcFail[idx] = false;
@@ -4069,7 +4258,14 @@ ${cloneExportContent()}
       } else if (CSMPlanner.canAssignMc(trimester, plan)) {
         const courses = CSMPlanner.coursesForMcSlot(intakeKey, trimester, plan);
         if (!courses.length) {
-          appendEmptySlot(grid, 'Nothing offered this trimester');
+          appendEmptySlot(grid, quotaFull ? 'All required micro-credentials selected' : 'Nothing offered this trimester');
+        } else if (quotaFull) {
+          courses.forEach((c) => {
+            const tile = makeTile(c.name, c.category, false);
+            tile.classList.add('option', 'tile-compact', 'slot-muted');
+            tile.title = `${c.name} — all ${data.mcCount} micro-credentials already planned`;
+            grid.appendChild(tile);
+          });
         } else {
           appendCourseOptionTiles(grid, courses, null, 'Add micro-credential', (id) => {
             plan.mc[idx] = id;
@@ -4135,6 +4331,19 @@ ${cloneExportContent()}
       const grid = document.createElement('div');
       grid.className = 'tile-grid';
       const name = CSMPlanner.componentName('riwe');
+
+      if (CSMPlanner.hasRiweViaRpl && CSMPlanner.hasRiweViaRpl(plan)) {
+        if (trimester === 1) {
+          const tile = makeTile(`${name}\nvia RPL`, 'riwe', true);
+          tile.classList.add('compact');
+          tile.title = `${name} covered by WFE RPL (20 cr)`;
+          grid.appendChild(tile);
+        }
+        td.appendChild(grid);
+        finishTriCell(td, trimester, ayGroups);
+        return td;
+      }
+
       const riweCells = CSMPlanner.riweCellTrimesters(plan, intakeKey);
 
       if (!riweCells.has(trimester)) {
@@ -4163,7 +4372,7 @@ ${cloneExportContent()}
         const per = CSMPlanner.riweCreditsPerTrimester();
         const tile = makeTile(name, 'riwe', false);
         tile.classList.add('option');
-        tile.title = `${name} — ${per} credits × 2 trimesters — Year 2 — click to schedule`;
+        tile.title = `${name} — ${per} credits × 2 trimesters — click to start here (can defer to a later eligible trimester)`;
         tile.addEventListener('click', () => {
           plan.riweAt = trimester;
           render();
@@ -4172,7 +4381,7 @@ ${cloneExportContent()}
       } else {
         const tile = makeTile(name, 'riwe', false);
         tile.classList.add('option', 'slot-muted');
-        tile.title = `${name} — ${CSMPlanner.riweCreditsPerTrimester()} credits × 2 trimesters — Year 2 slot`;
+        tile.title = `${name} — not available to start this trimester`;
         grid.appendChild(tile);
       }
 
@@ -4188,48 +4397,48 @@ ${cloneExportContent()}
       const capHint = CSMPlanner.componentAvailability('capstone');
       tr.innerHTML = `<td class="row-label">${timelineRowLabel(label, capHint)}</td>`;
 
-      const capTs = CSMPlanner.capstoneTrimestersFor(plan, intakeKey, maxT);
-      const firstCap = capTs[0];
-      const lastCap = capTs[capTs.length - 1];
+      const duration = CSMPlanner.capstoneDurationTrimesters();
+      const cells = CSMPlanner.capstoneCellTrimesters(plan, intakeKey, maxT);
+      const activeSpan =
+        plan.capstoneAt != null || plan.capstone
+          ? CSMPlanner.capstoneTrimestersFor(plan, intakeKey, maxT)
+          : [];
 
-      let t = 1;
-      while (t <= maxT) {
-        if (t === firstCap && capTs.length > 0) {
-          const td = document.createElement('td');
-          td.className = 'cell capstone-span-cell';
-          td.colSpan = capTs.length * 2 - 1;
-          const grid = document.createElement('div');
-          grid.className = 'tile-grid capstone-span-grid';
-          const tile = makeTile(label, 'capstone', plan.capstone);
-          tile.classList.add('capstone-span');
-          const triLabel = capTs.length === 1 ? '1 trimester' : `${capTs.length} trimesters`;
-          const capYear = data.constraints.capstoneMinYear || 3;
-          const canStart = CSMPlanner.canShowCapstoneOption(plan, firstCap, intakeKey);
-          tile.title = `${label} — Year ${capYear} (${triLabel})${canStart ? '' : ' — complete RIWE first'} — click to toggle`;
+      for (let t = 1; t <= maxT; t++) {
+        const td = document.createElement('td');
+        td.className = 'cell';
+        const grid = document.createElement('div');
+        grid.className = 'tile-grid';
+
+        if (!cells.has(t)) {
+          appendEmptySlot(grid, '—');
+        } else if (activeSpan.includes(t)) {
+          const tile = makeTile(label, 'capstone', true);
+          tile.title = `${label} — ${duration} trimesters from T${plan.capstoneAt || activeSpan[0]} — click to clear`;
           tile.addEventListener('click', () => {
-            if (!plan.capstone && !canStart) return;
-            plan.capstone = !plan.capstone;
+            plan.capstoneAt = null;
+            plan.capstone = false;
             render();
           });
-          if (!plan.capstone && canStart) tile.classList.add('option');
           grid.appendChild(tile);
-          td.appendChild(grid);
-          finishTriCell(td, t, ayGroups);
-          tr.appendChild(td);
-          if (lastCap < maxT) tr.appendChild(makeBreakBodyCell());
-          t = lastCap + 1;
+        } else if (CSMPlanner.canAssignCapstone(t, plan, intakeKey)) {
+          const tile = makeTile(label, 'capstone', false);
+          tile.classList.add('option');
+          tile.title = `${label} — start here (${duration} trimesters) once eligible`;
+          tile.addEventListener('click', () => {
+            plan.capstoneAt = t;
+            plan.capstone = true;
+            render();
+          });
+          grid.appendChild(tile);
         } else {
-          const td = document.createElement('td');
-          td.className = 'cell';
-          const grid = document.createElement('div');
-          grid.className = 'tile-grid';
           appendEmptySlot(grid, '—');
-          td.appendChild(grid);
-          finishTriCell(td, t, ayGroups);
-          tr.appendChild(td);
-          if (t < maxT) tr.appendChild(makeBreakBodyCell());
-          t++;
         }
+
+        td.appendChild(grid);
+        finishTriCell(td, t, ayGroups);
+        tr.appendChild(td);
+        if (t < maxT) tr.appendChild(makeBreakBodyCell());
       }
       return tr;
     }
