@@ -1937,31 +1937,31 @@
       filter: grayscale(0.55);
     }
     .catalog-card.quota-muted {
-      opacity: 0.4;
-      filter: grayscale(0.55);
       cursor: default;
     }
     .catalog-card-tick {
       position: absolute;
-      left: 0.4rem;
-      bottom: 0.28rem;
-      width: 0.95rem;
-      height: 0.95rem;
+      left: 0.32rem;
+      bottom: 0.22rem;
+      width: 1.05rem;
+      height: 1.05rem;
       border-radius: 50%;
-      background: #1a9a57;
+      background: #12a35a;
       color: #fff;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      font-size: 0.62rem;
-      font-weight: 800;
+      font-size: 0.7rem;
+      font-weight: 900;
       line-height: 1;
-      box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.85);
-      z-index: 2;
+      box-shadow: 0 0 0 2px #fff;
+      z-index: 3;
       pointer-events: none;
+      filter: none !important;
+      opacity: 1 !important;
     }
     [data-theme="dark"] .catalog-card-tick {
-      box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.35);
+      box-shadow: 0 0 0 2px #1a2332;
     }
     .tile.selected {
       opacity: 1;
@@ -2114,32 +2114,44 @@
     .catalog-card.wfe_cc { border-color: var(--wfe); background: var(--wfe-bg); color: var(--wfe); }
     .catalog-card.riwe { border-color: var(--riwe); background: var(--riwe-bg); color: var(--riwe); }
     .catalog-card.capstone { border-color: var(--capstone); background: var(--capstone-bg); color: var(--capstone); }
-    .catalog-view-available .catalog-card.selected,
-    .catalog-view-selected .catalog-card:not(.selected) {
-      background: var(--surface-muted);
-      color: var(--muted);
-      border-color: var(--border);
-      opacity: 0.58;
+    /* Available: taken = muted + green tick; leftover after MC quota = muted; still-open = vivid */
+    .catalog-view-available .catalog-card.catalog-taken,
+    .catalog-view-available .catalog-card.quota-muted {
+      background: #e6eaef !important;
+      color: #6a7684 !important;
+      border-color: #b8c2ce !important;
+      opacity: 1;
       font-weight: 500;
-      filter: grayscale(0.35);
+      filter: none;
     }
-    [data-theme="dark"] .catalog-view-available .catalog-card.selected,
-    [data-theme="dark"] .catalog-view-selected .catalog-card:not(.selected) {
-      opacity: 0.78;
+    .catalog-view-available .catalog-card.quota-muted {
+      background: #dfe4ea !important;
+      color: #8a949e !important;
+      border-style: dashed;
     }
-    .catalog-view-available .catalog-card:not(.selected):not(.quota-muted),
-    .catalog-view-selected .catalog-card.selected {
+    .catalog-view-available .catalog-card:not(.catalog-taken):not(.quota-muted) {
       opacity: 1;
       font-weight: 700;
       filter: none;
     }
-    .catalog-view-available .catalog-card.quota-muted {
-      background: var(--surface-muted);
-      color: var(--muted);
-      border-color: var(--border);
-      opacity: 0.38;
+    [data-theme="dark"] .catalog-view-available .catalog-card.catalog-taken,
+    [data-theme="dark"] .catalog-view-available .catalog-card.quota-muted {
+      background: #2a3340 !important;
+      color: #9aa6b4 !important;
+      border-color: #3d4a5c !important;
+    }
+    /* Selected view: highlight taken; mute the rest */
+    .catalog-view-selected .catalog-card:not(.catalog-taken) {
+      background: var(--surface-muted) !important;
+      color: var(--muted) !important;
+      border-color: var(--border) !important;
+      opacity: 0.55;
       font-weight: 500;
-      filter: grayscale(0.65);
+    }
+    .catalog-view-selected .catalog-card.catalog-taken {
+      opacity: 1;
+      font-weight: 700;
+      filter: none;
     }
     .catalog-section-label {
       font-size: 0.79rem;
@@ -2502,8 +2514,8 @@
       </div>
     </dialog>
 
-  <script src="data-embed.js?v=25"></script>
-  <script src="planner.js?v=25"></script>
+  <script src="data-embed.js?v=26"></script>
+  <script src="planner.js?v=26"></script>
   <script>
     let data, plan, intakeKey, startYear, programId;
     let creditsWereComplete = false;
@@ -4628,7 +4640,9 @@ ${cloneExportContent()}
       const hasCc = CSMPlanner.hasCareerCatalystCredit(plan);
       const hasRiwe = plan.riweAt != null || (CSMPlanner.hasRiweViaRpl && CSMPlanner.hasRiweViaRpl(plan));
       const hasCapstone = !!(plan.capstone || plan.capstoneAt != null);
-      const quotaFull = CSMPlanner.mcQuotaFilled(plan);
+      const takenMc = CSMPlanner.uniqueMcIds(plan);
+      const quotaFull = takenMc.size >= (data.mcCount || 0);
+      takenMc.forEach((id) => selected.add(id));
       const groups = CSMPlanner.coursesGrouped();
       const labels = data.catalogLabels || {
         foundation: 'Foundation',
@@ -4662,11 +4676,20 @@ ${cloneExportContent()}
           ? `<span class="tile-sticker tile-sticker--reattempt" aria-hidden="true">${escapeHtml(reattemptStickerLabel(c.id))}</span>`
           : '';
         const title = sel
-          ? `${c.name} — planned`
+          ? `${c.name} — taken`
           : quotaMuted
             ? `${c.name} — all ${data.mcCount} micro-credentials already planned`
             : c.name;
-        return `<div class="catalog-card ${c.category}${sel ? ' selected' : ''}${reattempt ? ' has-tile-sticker' : ''}${quotaMuted ? ' quota-muted' : ''}" title="${escapeHtml(title)}">
+        const classes = [
+          'catalog-card',
+          c.category,
+          sel ? 'selected catalog-taken' : '',
+          reattempt ? 'has-tile-sticker' : '',
+          quotaMuted ? 'quota-muted' : '',
+        ]
+          .filter(Boolean)
+          .join(' ');
+        return `<div class="${classes}" title="${escapeHtml(title)}">
           ${sticker}
           ${takenTick(sel)}
           <span class="catalog-card-title">${catalogCardTitle(c.name)}</span>
@@ -4675,8 +4698,11 @@ ${cloneExportContent()}
       }
 
       function cardComponent(kind, on, credits, fullName) {
-        const title = on ? `${fullName} — planned` : fullName;
-        return `<div class="catalog-card ${kind}${on ? ' selected' : ''}" title="${escapeHtml(title)}">
+        const title = on ? `${fullName} — taken` : fullName;
+        const classes = ['catalog-card', kind, on ? 'selected catalog-taken' : '']
+          .filter(Boolean)
+          .join(' ');
+        return `<div class="${classes}" title="${escapeHtml(title)}">
           ${takenTick(on)}
           <span class="catalog-card-title">${catalogCardTitle(fullName)}</span>
           <span class="catalog-card-cr">${credits}</span>
