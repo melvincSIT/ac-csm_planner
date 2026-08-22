@@ -29,7 +29,13 @@
       "rplMaxTotalCredits": 90,
       "rplWfeCredits": 10,
       "rplWfeMaxCredits": 20,
-      "rplWfeCreditSteps": [0, 5, 10, 15, 20],
+      "rplWfeCreditSteps": [
+        0,
+        5,
+        10,
+        15,
+        20
+      ],
       "rplMaxMcPerTrimester": 2,
       "rplModuleCredits": 3,
       "rplCreditSteps": [
@@ -104,7 +110,33 @@
           "sitName": "Digital Logic and Computing",
           "category": "foundation",
           "credits": 18,
-          "intakeMonth": "Sep"
+          "intakeMonth": "Sep",
+          "modules": [
+            {
+              "id": "ICT1501C",
+              "code": "ICT1501C",
+              "name": "Digital Fundamentals",
+              "credits": 3
+            },
+            {
+              "id": "ICT1502C",
+              "code": "ICT1502C",
+              "name": "Information Technology Fundamentals",
+              "credits": 3
+            },
+            {
+              "id": "ICT1503C",
+              "code": "ICT1503C",
+              "name": "Programming Fundamentals in C",
+              "credits": 6
+            },
+            {
+              "id": "ICT1504C",
+              "code": "ICT1504C",
+              "name": "Logic and Discrete Structures",
+              "credits": 6
+            }
+          ]
         },
         {
           "id": "ethical",
@@ -112,7 +144,33 @@
           "sitName": "Ethical Computing and Data Analysis",
           "category": "foundation",
           "credits": 18,
-          "intakeMonth": "Jan"
+          "intakeMonth": "Jan",
+          "modules": [
+            {
+              "id": "ICT1505C",
+              "code": "ICT1505C",
+              "name": "Ethics and Professional Conduct",
+              "credits": 3
+            },
+            {
+              "id": "ICT1506C",
+              "code": "ICT1506C",
+              "name": "Computer Systems",
+              "credits": 3
+            },
+            {
+              "id": "ICT1507C",
+              "code": "ICT1507C",
+              "name": "Programming Fundamentals in Python",
+              "credits": 6
+            },
+            {
+              "id": "ICT1508C",
+              "code": "ICT1508C",
+              "name": "Applied Statistics",
+              "credits": 6
+            }
+          ]
         },
         {
           "id": "isma",
@@ -120,7 +178,27 @@
           "sitName": "Information Security Risk Management and Audit",
           "category": "stackable",
           "credits": 18,
-          "intakeMonth": "Sep"
+          "intakeMonth": "Sep",
+          "modules": [
+            {
+              "id": "ICT3501C",
+              "code": "ICT3501C",
+              "name": "Information Systems Audit",
+              "credits": 6
+            },
+            {
+              "id": "ICT3502C",
+              "code": "ICT3502C",
+              "name": "Information Security Management",
+              "credits": 6
+            },
+            {
+              "id": "ICT3503C",
+              "code": "ICT3503C",
+              "name": "Risk and Information Systems Control",
+              "credits": 6
+            }
+          ]
         },
         {
           "id": "mse",
@@ -128,7 +206,27 @@
           "sitName": "Modern Software Engineering Practices",
           "category": "stackable",
           "credits": 18,
-          "intakeMonth": "Jan"
+          "intakeMonth": "Jan",
+          "modules": [
+            {
+              "id": "ICT2503C",
+              "code": "ICT2503C",
+              "name": "Agile Development, DevOps and Lean UX Research",
+              "credits": 9
+            },
+            {
+              "id": "ICT2504C",
+              "code": "ICT2504C",
+              "name": "Full Stack Secured Development",
+              "credits": 3
+            },
+            {
+              "id": "ICT2505C",
+              "code": "ICT2505C",
+              "name": "Agile Development Capstone Project",
+              "credits": 6
+            }
+          ]
         },
         {
           "id": "cloud",
@@ -136,7 +234,27 @@
           "sitName": "Cloud Architecting and Security",
           "category": "stackable",
           "credits": 18,
-          "intakeMonth": "May"
+          "intakeMonth": "May",
+          "modules": [
+            {
+              "id": "ICT2509C",
+              "code": "ICT2509C",
+              "name": "Cloud Computing Foundations",
+              "credits": 6
+            },
+            {
+              "id": "ICT2510C",
+              "code": "ICT2510C",
+              "name": "Cloud Architecture and Big Data",
+              "credits": 6
+            },
+            {
+              "id": "ICT2511C",
+              "code": "ICT2511C",
+              "name": "Cloud Security",
+              "credits": 6
+            }
+          ]
         },
         {
           "id": "ml",
@@ -144,7 +262,27 @@
           "sitName": "Machine Learning",
           "category": "stackable",
           "credits": 18,
-          "intakeMonth": "Jan"
+          "intakeMonth": "Jan",
+          "modules": [
+            {
+              "id": "ICT2506C",
+              "code": "ICT2506C",
+              "name": "Supervised Learning Techniques",
+              "credits": 6
+            },
+            {
+              "id": "ICT2507C",
+              "code": "ICT2507C",
+              "name": "Unsupervised Learning Techniques",
+              "credits": 6
+            },
+            {
+              "id": "ICT2508C",
+              "code": "ICT2508C",
+              "name": "Recommendation Systems",
+              "credits": 6
+            }
+          ]
         },
         {
           "id": "netsec",
@@ -152,7 +290,21 @@
           "sitName": "Computer Networking and Network Security",
           "category": "stackable",
           "credits": 18,
-          "intakeMonth": "May"
+          "intakeMonth": "May",
+          "modules": [
+            {
+              "id": "ICT2501C",
+              "code": "ICT2501C",
+              "name": "Computer Networking",
+              "credits": 9
+            },
+            {
+              "id": "ICT2502C",
+              "code": "ICT2502C",
+              "name": "Network Security",
+              "credits": 9
+            }
+          ]
         },
         {
           "id": "cyber",
@@ -160,7 +312,27 @@
           "sitName": "Cybersecurity",
           "category": "stackable",
           "credits": 18,
-          "intakeMonth": "May"
+          "intakeMonth": "May",
+          "modules": [
+            {
+              "id": "ICT2512C",
+              "code": "ICT2512C",
+              "name": "Information Security",
+              "credits": 6
+            },
+            {
+              "id": "ICT2516C",
+              "code": "ICT2516C",
+              "name": "Secure Software Development",
+              "credits": 6
+            },
+            {
+              "id": "ICT2514C",
+              "code": "ICT2514C",
+              "name": "Security Analytics",
+              "credits": 6
+            }
+          ]
         },
         {
           "id": "genai",
@@ -168,7 +340,21 @@
           "sitName": "Advanced Generative Text Artificial Intelligence",
           "category": "stackable",
           "credits": 18,
-          "intakeMonth": "Sep"
+          "intakeMonth": "Sep",
+          "modules": [
+            {
+              "id": "ICT3506C",
+              "code": "ICT3506C",
+              "name": "Natural Language Processing",
+              "credits": 9
+            },
+            {
+              "id": "ICT3507C",
+              "code": "ICT3507C",
+              "name": "Large-Language Models (LLM) Architecture",
+              "credits": 9
+            }
+          ]
         },
         {
           "id": "dlts",
@@ -176,7 +362,21 @@
           "sitName": "Deep Learning Forecasting with Time Series Analysis",
           "category": "stackable",
           "credits": 18,
-          "intakeMonth": "May"
+          "intakeMonth": "May",
+          "modules": [
+            {
+              "id": "ICT3504C",
+              "code": "ICT3504C",
+              "name": "Deep Learning Architecture",
+              "credits": 9
+            },
+            {
+              "id": "ICT3505C",
+              "code": "ICT3505C",
+              "name": "Modern Time Series Analysis",
+              "credits": 9
+            }
+          ]
         }
       ],
       "components": [
@@ -308,16 +508,16 @@
       },
       "planHelp": [
         "Click a coloured tile to assign a module to that trimester. Click again to remove it.",
-        "Leave — mark trimesters when you are not studying; defers RIWE and Capstone.",
-        "Reattempt — repeat the previous trimester's micro-credential (up to 3 attempts total per module); defers RIWE and Capstone.",
-        "Remodule — schedule a repeat attempt for a module taken earlier (up to 3 attempts total); defers RIWE and Capstone.",
-        "RPL (Recognition of Prior Learning) — pick micro-credential modules (3 cr each) via popup; up to 2 MCs / 24 cr per trimester. WFE RPL up to 20 cr (Career Catalyst 10 + RIWE 10). Max 90 cr RPL total.",
+        "Leave \u2014 mark trimesters when you are not studying; defers RIWE and Capstone.",
+        "Reattempt \u2014 repeat the previous trimester's micro-credential (up to 3 attempts total per module); defers RIWE and Capstone.",
+        "Remodule \u2014 schedule a repeat attempt for a module taken earlier (up to 3 attempts total); defers RIWE and Capstone.",
+        "RPL (Recognition of Prior Learning) \u2014 pick competency units from each micro-credential (actual SIT module codes/credits) via popup; up to 2 MCs / 24 cr per trimester. WFE RPL up to 20 cr (Career Catalyst 10 + RIWE 10). Max 90 cr RPL total.",
         "Micro-credential, Reattempt, and Remodule can each hold a different course in the same trimester (subject to the 24 cr/trimester cap). Reattempt and remodule are only allowed in the two trimesters when that course is offered.",
-        "Career Catalyst — 10 credits (part of 20-cr Workforce Essentials with RIWE); available in any trimester, but not in the same trimester as a micro-credential.",
-        "Relevant Industry Work Experience (RIWE) — 5 credits per trimester across 2 trimesters (10 credits total). Must be completed (or fully covered by WFE RPL) before Capstone.",
-        "Capstone — once Year 3+ and RIWE complete, can start in any eligible trimester (3-trimester span)."
+        "Career Catalyst \u2014 10 credits (part of 20-cr Workforce Essentials with RIWE); available in any trimester, but not in the same trimester as a micro-credential.",
+        "Relevant Industry Work Experience (RIWE) \u2014 5 credits per trimester across 2 trimesters (10 credits total). Must be completed (or fully covered by WFE RPL) before Capstone.",
+        "Capstone \u2014 once Year 3+ and RIWE complete, can start in any eligible trimester (3-trimester span)."
       ],
-      "candidatureDuration": "3–5 years",
+      "candidatureDuration": "3\u20135 years",
       "mcDuration": "1 trimester (~3 months) each",
       "standardCandidatureYears": 3,
       "maxCandidatureYears": 5
@@ -366,17 +566,17 @@
       },
       "planHelp": [
         "Click a coloured tile to assign a module to that trimester. Click again to remove it.",
-        "Leave — bottom row; mark trimesters when you are not studying.",
-        "Workforce Essentials — 10 credits (planner tracks a portion of the 30-credit requirement); available in any trimester, but not in the same trimester as a micro-credential.",
-        "Engineering Experience — 10 credits (planner tracks a portion of the 50-credit requirement); Year 2 only. Start in trimester 1 or 2 of Year 2. Available after 2 micro-credentials, or 1 micro-credential plus Workforce Essentials.",
-        "Capstone — Year 4 only; available after at least 4 micro-credentials (72 credits), or 3 micro-credentials plus Workforce Essentials."
+        "Leave \u2014 bottom row; mark trimesters when you are not studying.",
+        "Workforce Essentials \u2014 10 credits (planner tracks a portion of the 30-credit requirement); available in any trimester, but not in the same trimester as a micro-credential.",
+        "Engineering Experience \u2014 10 credits (planner tracks a portion of the 50-credit requirement); Year 2 only. Start in trimester 1 or 2 of Year 2. Available after 2 micro-credentials, or 1 micro-credential plus Workforce Essentials.",
+        "Capstone \u2014 Year 4 only; available after at least 4 micro-credentials (72 credits), or 3 micro-credentials plus Workforce Essentials."
       ],
       "constraints": {
         "wfeRiweYear": 2,
         "capstoneMinYear": 4,
         "wfeCcNote": "Workforce Essentials offered every trimester",
         "wfeRiweNote": "Engineering Experience in Year 2; latest start is trimester 2 of Year 2",
-        "capstoneNote": "Capstone in Year 4 (trimesters 10–12)"
+        "capstoneNote": "Capstone in Year 4 (trimesters 10\u201312)"
       },
       "offeringsByMonth": {
         "Sep": [
@@ -673,7 +873,7 @@
           ]
         }
       },
-      "candidatureDuration": "4–6 years",
+      "candidatureDuration": "4\u20136 years",
       "mcDuration": "1 trimester (~3 months) each",
       "standardCandidatureYears": 4,
       "maxCandidatureYears": 6
@@ -722,17 +922,17 @@
       },
       "planHelp": [
         "Click a coloured tile to assign a module to that trimester. Click again to remove it.",
-        "Leave — bottom row; mark trimesters when you are not studying.",
-        "Workforce Essentials — 10 credits (planner tracks a portion of the 30-credit requirement); available in any trimester, but not in the same trimester as a micro-credential.",
-        "Engineering Experience — 10 credits (planner tracks a portion of the 50-credit requirement); Year 2 only. Start in trimester 1 or 2 of Year 2. Available after 2 micro-credentials, or 1 micro-credential plus Workforce Essentials.",
-        "Capstone — Year 4 only; available after at least 4 micro-credentials (72 credits), or 3 micro-credentials plus Workforce Essentials."
+        "Leave \u2014 bottom row; mark trimesters when you are not studying.",
+        "Workforce Essentials \u2014 10 credits (planner tracks a portion of the 30-credit requirement); available in any trimester, but not in the same trimester as a micro-credential.",
+        "Engineering Experience \u2014 10 credits (planner tracks a portion of the 50-credit requirement); Year 2 only. Start in trimester 1 or 2 of Year 2. Available after 2 micro-credentials, or 1 micro-credential plus Workforce Essentials.",
+        "Capstone \u2014 Year 4 only; available after at least 4 micro-credentials (72 credits), or 3 micro-credentials plus Workforce Essentials."
       ],
       "constraints": {
         "wfeRiweYear": 2,
         "capstoneMinYear": 4,
         "wfeCcNote": "Workforce Essentials offered every trimester",
         "wfeRiweNote": "Engineering Experience in Year 2; latest start is trimester 2 of Year 2",
-        "capstoneNote": "Capstone in Year 4 (trimesters 10–12)"
+        "capstoneNote": "Capstone in Year 4 (trimesters 10\u201312)"
       },
       "offeringsByMonth": {
         "Sep": [
@@ -1029,7 +1229,7 @@
           ]
         }
       },
-      "candidatureDuration": "4–6 years",
+      "candidatureDuration": "4\u20136 years",
       "mcDuration": "1 trimester (~3 months) each",
       "standardCandidatureYears": 4,
       "maxCandidatureYears": 6
@@ -1077,14 +1277,14 @@
       },
       "planHelp": [
         "Click a coloured tile to assign a module to that trimester. Click again to remove it.",
-        "Leave — bottom row; mark trimesters when you are not studying.",
+        "Leave \u2014 bottom row; mark trimesters when you are not studying.",
         "Each graduate micro-credential is 18 credits; SIT notes an MC may span up to 2 trimesters depending on module scheduling.",
         "Select one specialisation micro-credential plus core and elective micro-credentials toward the 60-credit MHSc (normal candidature: 2 years / 6 trimesters).",
-        "Research Capstone — 6 credits; schedule in Year 2 after completing at least 2 micro-credentials (36 credits)."
+        "Research Capstone \u2014 6 credits; schedule in Year 2 after completing at least 2 micro-credentials (36 credits)."
       ],
       "constraints": {
         "capstoneMinYear": 2,
-        "capstoneNote": "Research Capstone in Year 2 (trimesters 4–6)"
+        "capstoneNote": "Research Capstone in Year 2 (trimesters 4\u20136)"
       },
       "offeringsByMonth": {
         "Sep": [

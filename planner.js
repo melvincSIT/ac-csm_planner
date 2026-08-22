@@ -367,16 +367,22 @@
   function courseUnits(course) {
     if (!course) return [];
     if (Array.isArray(course.modules) && course.modules.length) {
-      return course.modules.map((m, i) => ({
-        id: m.id || `${course.id}-u${i + 1}`,
-        name: m.name || `Module ${i + 1}`,
-        credits: m.credits || rplModuleUnitCredits(),
-      }));
+      return course.modules.map((m, i) => {
+        const code = m.code || m.id || '';
+        const id = m.id || code || `${course.id}-u${i + 1}`;
+        return {
+          id,
+          code,
+          name: m.name || `Module ${i + 1}`,
+          credits: Number(m.credits) || rplModuleUnitCredits(),
+        };
+      });
     }
     const unitCr = rplModuleUnitCredits();
     const n = Math.max(1, Math.round((course.credits || DATA.mcCredits || 18) / unitCr));
     return Array.from({ length: n }, (_, i) => ({
       id: `${course.id}-u${i + 1}`,
+      code: '',
       name: `Module ${i + 1}`,
       credits: unitCr,
     }));
