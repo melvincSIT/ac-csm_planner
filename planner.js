@@ -408,6 +408,26 @@
     return riweFromRpl(plan) >= (DATA.riweCredits || 10);
   }
 
+  /** First trimester where cumulative WFE RPL reaches `threshold` credits, or null. */
+  function wfeRplReachedAt(plan, threshold) {
+    let sum = 0;
+    for (let t = 1; t <= DATA.maxTotalTrimesters; t++) {
+      sum += rplWfeAt(plan, t);
+      if (sum >= threshold) return t;
+    }
+    return null;
+  }
+
+  /** Trimester where WFE RPL fully covers Career Catalyst (first 10 cr). */
+  function ccRplTrimester(plan) {
+    return wfeRplReachedAt(plan, DATA.wfeCcCredits || 10);
+  }
+
+  /** Trimester where WFE RPL fully covers RIWE (credits beyond Career Catalyst). */
+  function riweRplTrimester(plan) {
+    return wfeRplReachedAt(plan, (DATA.wfeCcCredits || 10) + (DATA.riweCredits || 10));
+  }
+
   function cycleRplWfeCredits(current) {
     const steps = rplWfeCreditSteps();
     const idx = steps.indexOf(Number(current) || 0);
@@ -893,8 +913,8 @@
   }
 
   /**
-   * Distinct micro-credentials completed before `trimester` starts: passed attempts in
-   * earlier trimesters, plus courses fully exempted by RPL recorded up to that trimester.
+   * Distinct micro-credentials completed before `trimester` starts: passed attempts and
+   * courses fully exempted by RPL, both in earlier trimesters.
    */
   function countMcBefore(plan, trimester) {
     const done = new Set();
@@ -904,7 +924,7 @@
     migrateRplShape(plan);
     const rplByCourse = {};
     (plan.rplSelections || []).forEach((sels, i) => {
-      if (i + 1 > trimester) return;
+      if (i + 1 >= trimester) return;
       (sels || []).forEach((sel) => {
         rplByCourse[sel.courseId] = (rplByCourse[sel.courseId] || 0) + selectionCredits(sel);
       });
@@ -914,7 +934,7 @@
       if (c && rplByCourse[id] >= (c.credits || DATA.mcCredits || 18)) done.add(id);
     });
     (plan.rplMc || []).forEach((id, i) => {
-      if (id && i + 1 <= trimester && rplCreditsAt(plan, i + 1) >= (DATA.mcCredits || 18)) done.add(id);
+      if (id && i + 1 < trimester && rplCreditsAt(plan, i + 1) >= (DATA.mcCredits || 18)) done.add(id);
     });
     return done.size;
   }
@@ -926,8 +946,8 @@
 
   function hasCareerCatalystBefore(plan, trimester) {
     if (plan.careerCatalystAt != null && plan.careerCatalystAt < trimester) return true;
-    // RPL is prior learning — once recorded, it satisfies CC for later prerequisites.
-    return wfeCcFromRpl(plan) >= (DATA.wfeCcCredits || 10);
+    const rplAt = ccRplTrimester(plan);
+    return rplAt != null && rplAt < trimester;
   }
 
   function meetsRiwePrereq(plan, startTrimester) {
@@ -1115,7 +1135,7 @@
 
   function isRiweCompleteBefore(plan, intakeKey, trimester) {
     if (!hasFeature('riwe')) return true;
-    if (hasRiweViaRpl(plan)) return true;
+    if (hasRiweViaRpl(plan)) return riweRplTrimester(plan) < trimester;
     const last = lastRiweTrimester(plan, intakeKey);
     if (last == null) return false;
     return trimester > last;
@@ -1143,9 +1163,16 @@
     return mc >= p.minMc || (mc >= p.altMinMc && cc);
   }
 
+  /** Scheduled RIWE must end before Capstone; unscheduled RIWE is a validation warning only. */
+  function riweBlocksCapstoneAt(plan, intakeKey, trimester) {
+    if (!hasFeature('riwe')) return false;
+    if (!hasRiweViaRpl(plan) && plan.riweAt == null) return false;
+    return !isRiweCompleteBefore(plan, intakeKey, trimester);
+  }
+
   function canShowCapstoneOption(plan, trimester, intakeKey) {
     if (isPlanningDelay(plan, trimester)) return false;
-    if (!isRiweCompleteBefore(plan, intakeKey, trimester)) return false;
+    if (riweBlocksCapstoneAt(plan, intakeKey, trimester)) return false;
     return canStartCapstone(plan, trimester) && meetsCapstonePrereq(plan, trimester);
   }
 
@@ -1242,8 +1269,7 @@
       }
       if (riweSpan.includes(t) && !isOnLeave(plan, t)) {
         total += riwePer;
-      } else if (!riweSpan.length && hasRiweViaRpl(plan) && rplWfeAt(plan, t) > 0 && t === 1) {
-        // Count RIWE-from-RPL once at first WFE RPL trimester when RIWE isn't scheduled.
+      } else if (!riweSpan.length && hasRiweViaRpl(plan) && t === riweRplTrimester(plan)) {
         total += riweFromRpl(plan);
       }
 
@@ -1551,10 +1577,16 @@
       raw.push({
         id: 'wfe_cc',
         label: componentName('wfe_cc'),
-        progress: wfeDone ? 'Complete' : bd.wfeCc > 0 ? `${bd.wfeCc}/${DATA.wfeCcCredits} cr` : 'Not started',
+        progress: wfeDone
+          ? plan.careerCatalystAt == null
+            ? 'Complete (RPL)'
+            : 'Complete'
+          : bd.wfeCc > 0
+            ? `${bd.wfeCc}/${DATA.wfeCcCredits} cr`
+            : 'Not started',
         done: wfeDone,
         partial: !wfeDone && bd.wfeCc > 0,
-        trimester: plan.careerCatalystAt,
+        trimester: plan.careerCatalystAt != null ? plan.careerCatalystAt : ccRplTrimester(plan),
       });
     }
 
@@ -1892,10 +1924,15 @@
           msg: `${componentName('capstone')} (from Tri ${capTs[0]}): prerequisite not met (${DATA.prerequisites.capstone.description}).`,
         });
       }
-      if (!isRiweCompleteBefore(plan, intakeKey, capTs[0])) {
+      if (riweBlocksCapstoneAt(plan, intakeKey, capTs[0])) {
         issues.push({
           type: 'error',
           msg: `${componentName('capstone')} cannot start until ${riweName} is complete.`,
+        });
+      } else if (!isRiweCompleteBefore(plan, intakeKey, capTs[0])) {
+        issues.push({
+          type: 'warn',
+          msg: `${riweName} must be completed (or covered by WFE RPL) before ${componentName('capstone')} starts.`,
         });
       }
     }
@@ -2279,6 +2316,8 @@
     wfeCcFromRpl,
     riweFromRpl,
     hasRiweViaRpl,
+    ccRplTrimester,
+    riweRplTrimester,
     hasCareerCatalystCredit,
     mcQuotaFilled,
     migrateRplShape,

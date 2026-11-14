@@ -2694,8 +2694,8 @@
       </div>
     </dialog>
 
-  <script src="data-embed.js?v=31"></script>
-  <script src="planner.js?v=31"></script>
+  <script src="data-embed.js?v=33"></script>
+  <script src="planner.js?v=33"></script>
   <script>
     let data, plan, intakeKey, startYear, programId;
     let creditsWereComplete = false;
@@ -4761,6 +4761,20 @@ ${cloneExportContent()}
         return td;
       }
 
+      const ccRplAt = plan.careerCatalystAt == null ? CSMPlanner.ccRplTrimester(plan) : null;
+      if (ccRplAt != null) {
+        if (trimester === ccRplAt) {
+          const tile = makeTile(`${name}\nvia RPL`, 'wfe_cc', true);
+          tile.classList.add('compact');
+          addTileSticker(tile, `${data.wfeCcCredits || 10} cr`, 'rpl');
+          tile.title = `${name} fulfilled by WFE RPL (${data.wfeCcCredits || 10} cr) in Trimester ${trimester}`;
+          grid.appendChild(tile);
+        }
+        td.appendChild(grid);
+        finishTriCell(td, trimester, ayGroups);
+        return td;
+      }
+
       if (plan.careerCatalystAt === trimester) {
         const tile = makeTile(name, 'wfe_cc', true);
         tile.title = name + ' — 10 credits — click to remove';
@@ -4798,7 +4812,7 @@ ${cloneExportContent()}
       const name = CSMPlanner.componentName('riwe');
 
       if (CSMPlanner.hasRiweViaRpl && CSMPlanner.hasRiweViaRpl(plan)) {
-        if (trimester === 1) {
+        if (trimester === CSMPlanner.riweRplTrimester(plan)) {
           const tile = makeTile(`${name}\nvia RPL`, 'riwe', true);
           tile.classList.add('compact');
           tile.title = `${name} covered by WFE RPL (20 cr)`;
