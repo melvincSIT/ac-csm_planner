@@ -833,6 +833,7 @@
         if (sameTri.has(c.id)) return false;
         if (completedElsewhere.has(c.id)) return false;
         if (bothFoundations && isFoundation(c)) return false;
+        if (!mcFitsAlongsideReattempt(plan, trimester, c.id)) return false;
         return true;
       });
   }
@@ -871,9 +872,25 @@
     return true;
   }
 
+  function reattemptLoadAt(plan, trimester) {
+    const id = plan.reattemptMc && plan.reattemptMc[trimester - 1];
+    return id ? scheduledCourseActivityCredits(plan, id) : 0;
+  }
+
+  /** On a reattempt trimester an MC may join only if both fit within the per-trimester cap. */
+  function mcFitsAlongsideReattempt(plan, trimester, courseId) {
+    if (!isOnReattempt(plan, trimester)) return true;
+    const rid = plan.reattemptMc && plan.reattemptMc[trimester - 1];
+    if (!rid || rid === courseId) return false;
+    return reattemptLoadAt(plan, trimester) + scheduledCourseActivityCredits(plan, courseId) <= rplMaxPerTrimester();
+  }
+
   function canAssignMc(trimester, plan) {
     if (isOnLeave(plan, trimester)) return false;
-    if (isOnReattempt(plan, trimester)) return false;
+    if (isOnReattempt(plan, trimester)) {
+      const rid = plan.reattemptMc && plan.reattemptMc[trimester - 1];
+      if (!rid || reattemptLoadAt(plan, trimester) >= rplMaxPerTrimester()) return false;
+    }
     if (plan.careerCatalystAt === trimester) return false;
     return true;
   }
@@ -1064,11 +1081,11 @@
     }
 
     // Drop orphaned fail/reattempt state so grey carry never cascades from stale flags.
-    // Reattempt occupies the trimester: never keep a separate MC pick alongside it.
+    // A reattempt trimester keeps an MC pick only while both fit within the per-trimester cap.
     for (let t = 1; t <= DATA.maxTotalTrimesters; t++) {
       const idx = t - 1;
-      if (isOnReattempt(plan, t)) {
-        if (plan.mc) plan.mc[idx] = EMPTY;
+      if (isOnReattempt(plan, t) && plan.mc?.[idx] && !mcFitsAlongsideReattempt(plan, t, plan.mc[idx])) {
+        plan.mc[idx] = EMPTY;
         if (plan.mcFail) plan.mcFail[idx] = false;
       }
       if (!plan.mc?.[idx] && plan.mcFail) plan.mcFail[idx] = false;
@@ -1232,6 +1249,14 @@
     const riwePer = riweCreditsPerTrimester();
     const capCal = capstoneTrimestersFor(plan, intakeKey, throughTrimester);
 
+    // Per-course earned credits: passing grants the full course, RPL adds its units, never above the course total.
+    const earned = {};
+    const earn = (id, cr) => {
+      const c = courseById(id);
+      if (!c) return;
+      earned[id] = Math.min(c.credits, (earned[id] || 0) + cr);
+    };
+    migrateRplShape(plan);
     for (let t = 1; t <= throughTrimester; t++) {
       const idx = t - 1;
       [plan.mc, plan.reattemptMc, plan.remoduleMc].forEach((arr, arrIdx) => {
@@ -1241,24 +1266,17 @@
         if (isFailedAttempt(plan, t, slot)) return;
         const c = courseById(sel);
         if (c) {
-          total += c.credits;
+          earn(sel, c.credits);
           countedMc.add(sel);
         }
       });
+      const sels = plan.rplSelections[idx] || [];
+      sels.forEach((sel) => earn(sel.courseId, selectionCredits(sel)));
       const rplCr = rplCreditsAt(plan, t);
-      if (rplCr > 0) {
+      if (rplCr > 0 && !sels.length) {
         const rplId = rplMcAt(plan, t);
-        if (rplId && rplCr >= (DATA.mcCredits || 18)) {
-          if (!countedMc.has(rplId)) {
-            const c = courseById(rplId);
-            if (c) {
-              total += c.credits;
-              countedMc.add(rplId);
-            }
-          }
-        } else {
-          total += rplCr;
-        }
+        if (rplId) earn(rplId, rplCr);
+        else total += rplCr;
       }
       if (plan.careerCatalystAt === t && !ccCounted) {
         total += DATA.wfeCcCredits;
@@ -1280,6 +1298,9 @@
         }
       }
     }
+    Object.values(earned).forEach((cr) => {
+      total += cr;
+    });
     return total;
   }
 
@@ -1711,10 +1732,10 @@
           msg: `Trimester ${t}: MC, Reattempt, and Remodule must be different courses in the same trimester.`,
         });
       }
-      if (hasFeature('reattempt') && isOnReattempt(plan, t) && plan.mc?.[idx]) {
+      if (hasFeature('reattempt') && isOnReattempt(plan, t) && plan.mc?.[idx] && !mcFitsAlongsideReattempt(plan, t, plan.mc[idx])) {
         issues.push({
           type: 'error',
-          msg: `Trimester ${t}: Reattempt replaces the micro-credential slot — clear the MC or turn off reattempt.`,
+          msg: `Trimester ${t}: Reattempt plus micro-credential exceeds ${rplMaxPerTrimester()} credits — clear the MC or turn off reattempt.`,
         });
       }
       if (hasFeature('reattempt') && isOnReattempt(plan, t) && !plan.reattemptMc?.[idx]) {
@@ -2257,6 +2278,8 @@
     componentName,
     canAssignCareerCatalyst,
     canAssignMc,
+    reattemptLoadAt,
+    mcFitsAlongsideReattempt,
     canOfferRiwe,
     canShowRiweOption,
     canAssignRiwe,

@@ -2694,8 +2694,8 @@
       </div>
     </dialog>
 
-  <script src="data-embed.js?v=33"></script>
-  <script src="planner.js?v=33"></script>
+  <script src="data-embed.js?v=34"></script>
+  <script src="planner.js?v=34"></script>
   <script>
     let data, plan, intakeKey, startYear, programId;
     let creditsWereComplete = false;
@@ -3414,9 +3414,6 @@ ${cloneExportContent()}
       if (CSMPlanner.isOnLeave(plan, trimester)) return;
       plan.reattempt[idx] = !plan.reattempt[idx];
       if (plan.reattempt[idx]) {
-        // Reattempt uses the Micro-credential cell for the module — clear a normal MC pick.
-        plan.mc[idx] = CSMPlanner.EMPTY;
-        if (plan.mcFail) plan.mcFail[idx] = false;
         if (plan.remodule) plan.remodule[idx] = false;
         if (plan.remoduleMc) plan.remoduleMc[idx] = CSMPlanner.EMPTY;
         if (plan.remoduleFail) plan.remoduleFail[idx] = false;
@@ -4172,8 +4169,8 @@ ${cloneExportContent()}
         trimester < 2
           ? 'Reattempt needs a prior trimester with a module'
           : on
-            ? 'Reattempt on — Micro-credential row is locked to that module — click to clear'
-            : 'Mark reattempt — locks the Micro-credential row to the prior module';
+            ? 'Reattempt on — another micro-credential can join if the trimester stays within the credit cap — click to clear'
+            : 'Mark reattempt of the prior module';
       if (trimester >= 2) tile.addEventListener('click', () => toggleReattempt(trimester));
       else tile.classList.add('slot-muted');
       grid.appendChild(tile);
@@ -4680,14 +4677,14 @@ ${cloneExportContent()}
 
       const onReattempt = CSMPlanner.isOnReattempt(plan, trimester);
 
-      // Reattempt trimester: locked to the reattempt module — no new MC pick in this cell.
+      // Reattempt trimester: the reattempt module, plus an MC when both fit the credit cap.
       if (onReattempt) {
         const reattemptId = CSMPlanner.ensureReattemptCourse(plan, trimester, intakeKey);
         if (reattemptId) {
           const info = CSMPlanner.selectionLabel(reattemptId);
           const tile = makeTile(info.name, info.kind, true);
           tile.classList.add('reattempt', 'reattempt-locked');
-          addTileSticker(tile, reattemptStickerLabel(reattemptId), 'reattempt');
+          addTileSticker(tile, `${reattemptStickerLabel(reattemptId)} · ${CSMPlanner.reattemptLoadAt(plan, trimester)} cr`, 'reattempt');
           tile.title = `${info.name} — reattempt (turn off Reattempt in options to change)`;
           bindOutcomeMenu(tile, 'reattempt', trimester);
           applyFailVisual(tile, 'reattempt', trimester);
@@ -4695,9 +4692,12 @@ ${cloneExportContent()}
         } else {
           appendEmptySlot(grid, 'No module available to reattempt — turn off Reattempt to choose a micro-credential');
         }
-        td.appendChild(grid);
-        finishTriCell(td, trimester, ayGroups);
-        return td;
+        const hasRoom = CSMPlanner.coursesForMcSlot(intakeKey, trimester, plan).length > 0;
+        if (!reattemptId || (!plan.mc[idx] && (!CSMPlanner.canAssignMc(trimester, plan) || !hasRoom))) {
+          td.appendChild(grid);
+          finishTriCell(td, trimester, ayGroups);
+          return td;
+        }
       }
 
       const current = plan.mc[idx];
