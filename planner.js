@@ -558,11 +558,9 @@
   function trimesterActivityCredits(plan, intakeKey, trimester) {
     const idx = trimester - 1;
     let total = 0;
-    [plan.mc, plan.reattemptMc, plan.remoduleMc].forEach((arr) => {
-      const id = arr && arr[idx];
-      if (!id) return;
-      total += scheduledCourseActivityCredits(plan, id);
-    });
+    if (plan.mc && plan.mc[idx]) total += scheduledCourseActivityCredits(plan, plan.mc[idx]);
+    total += reattemptLoadAt(plan, trimester);
+    total += remoduleLoadAt(plan, trimester);
     if (plan.careerCatalystAt === trimester) total += DATA.wfeCcCredits;
     if (plan.riweAt != null && isRiweActiveTrimester(plan, intakeKey, trimester) && !isOnLeave(plan, trimester)) {
       total += riweCreditsPerTrimester();
@@ -872,8 +870,52 @@
     return true;
   }
 
+  function rplUnitIdsForCourse(plan, courseId) {
+    migrateRplShape(plan);
+    const ids = new Set();
+    (plan.rplSelections || []).forEach((sels) => {
+      (sels || []).forEach((sel) => {
+        if (sel.courseId === courseId) (sel.unitIds || []).forEach((u) => ids.add(u));
+      });
+    });
+    return ids;
+  }
+
+  /** Units a candidate can still attempt: everything not already exempted by RPL. */
+  function attemptableUnits(plan, courseId) {
+    const c = courseById(courseId);
+    if (!c) return [];
+    const rpl = rplUnitIdsForCourse(plan, courseId);
+    return courseUnits(c).filter((u) => !rpl.has(u.id));
+  }
+
+  /** Units chosen for the reattempt in `trimester`; defaults to all attemptable units. */
+  function reattemptUnitsAt(plan, trimester) {
+    const id = plan.reattemptMc && plan.reattemptMc[trimester - 1];
+    if (!id) return [];
+    const units = attemptableUnits(plan, id);
+    const chosen = plan.reattemptUnits && plan.reattemptUnits[trimester - 1];
+    if (!Array.isArray(chosen) || !chosen.length) return units;
+    const set = new Set(chosen);
+    const picked = units.filter((u) => set.has(u.id));
+    return picked.length ? picked : units;
+  }
+
+  function setReattemptUnits(plan, trimester, unitIds) {
+    if (!plan.reattemptUnits) plan.reattemptUnits = new Array(DATA.maxTotalTrimesters).fill(null);
+    plan.reattemptUnits[trimester - 1] = unitIds && unitIds.length ? [...new Set(unitIds)] : null;
+  }
+
   function reattemptLoadAt(plan, trimester) {
     const id = plan.reattemptMc && plan.reattemptMc[trimester - 1];
+    if (!id) return 0;
+    const units = reattemptUnitsAt(plan, trimester);
+    if (!units.length) return scheduledCourseActivityCredits(plan, id);
+    return units.reduce((s, u) => s + u.credits, 0);
+  }
+
+  function remoduleLoadAt(plan, trimester) {
+    const id = plan.remoduleMc && plan.remoduleMc[trimester - 1];
     return id ? scheduledCourseActivityCredits(plan, id) : 0;
   }
 
@@ -1089,8 +1131,10 @@
         if (plan.mcFail) plan.mcFail[idx] = false;
       }
       if (!plan.mc?.[idx] && plan.mcFail) plan.mcFail[idx] = false;
+      if (!plan.reattemptMc?.[idx] && plan.reattemptUnits) plan.reattemptUnits[idx] = null;
       if (!(plan.reattempt && plan.reattempt[idx])) {
         if (plan.reattemptMc) plan.reattemptMc[idx] = EMPTY;
+        if (plan.reattemptUnits) plan.reattemptUnits[idx] = null;
         if (plan.reattemptFail) plan.reattemptFail[idx] = false;
       }
       if (!(plan.remodule && plan.remodule[idx])) {
@@ -2279,6 +2323,10 @@
     canAssignCareerCatalyst,
     canAssignMc,
     reattemptLoadAt,
+    remoduleLoadAt,
+    reattemptUnitsAt,
+    setReattemptUnits,
+    attemptableUnits,
     mcFitsAlongsideReattempt,
     canOfferRiwe,
     canShowRiweOption,

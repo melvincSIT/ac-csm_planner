@@ -2694,8 +2694,8 @@
       </div>
     </dialog>
 
-  <script src="data-embed.js?v=34"></script>
-  <script src="planner.js?v=34"></script>
+  <script src="data-embed.js?v=35"></script>
+  <script src="planner.js?v=35"></script>
   <script>
     let data, plan, intakeKey, startYear, programId;
     let creditsWereComplete = false;
@@ -4200,7 +4200,9 @@ ${cloneExportContent()}
         const info = CSMPlanner.selectionLabel(current);
         const tile = makeTile(info.name, info.kind, true);
         tile.classList.add('remodule');
-        tile.title = `${info.name} — remodule — click to remove`;
+        const remCr = CSMPlanner.remoduleLoadAt(plan, trimester);
+        addTileSticker(tile, `${remCr} cr`, 'reattempt');
+        tile.title = `${info.name} — remodule ${remCr} cr — click to remove`;
         tile.addEventListener('click', () => {
           plan.remoduleMc[idx] = CSMPlanner.EMPTY;
           if (plan.remoduleFail) plan.remoduleFail[idx] = false;
@@ -4231,6 +4233,97 @@ ${cloneExportContent()}
       td.appendChild(grid);
       finishTriCell(td, trimester, ayGroups);
       return td;
+    }
+
+    function moduleDialog() {
+      let dialog = document.getElementById('rplModuleDialog');
+      if (!dialog) {
+        dialog = document.createElement('dialog');
+        dialog.id = 'rplModuleDialog';
+        dialog.className = 'rpl-module-dialog';
+        document.body.appendChild(dialog);
+      }
+      return dialog;
+    }
+
+    function openReattemptUnitPicker(trimester) {
+      const idx = trimester - 1;
+      const courseId = plan.reattemptMc && plan.reattemptMc[idx];
+      const course = courseId && CSMPlanner.courseById(courseId);
+      if (!course) return;
+      const cap = CSMPlanner.rplMaxPerTrimester();
+      const allUnits = CSMPlanner.courseUnits(course);
+      const attemptable = new Set(CSMPlanner.attemptableUnits(plan, courseId).map((u) => u.id));
+      const selected = new Set(CSMPlanner.reattemptUnitsAt(plan, trimester).map((u) => u.id));
+      const mcId = plan.mc[idx];
+      const mcCr = mcId ? CSMPlanner.scheduledCourseActivityCredits(plan, mcId) : 0;
+      const dialog = moduleDialog();
+
+      function render_() {
+        const cr = allUnits.filter((u) => selected.has(u.id)).reduce((s, u) => s + u.credits, 0);
+        const total = cr + mcCr;
+        const over = total > cap;
+        dialog.innerHTML =
+          `<div class="rpl-module-dialog-inner">` +
+          `<h3>Reattempt — Trimester ${trimester}</h3>` +
+          `<p class="rpl-module-dialog-note">Tick the competency units being reattempted. Units exempted by RPL are excluded. ` +
+          `Another micro-credential can be taken this trimester while the total stays within ${cap} cr.</p>` +
+          `<div class="rpl-module-summary">${cr} cr reattempt` +
+          (mcId ? ` · ${escapeHtml(CSMPlanner.selectionLabel(mcId).name)} ${mcCr} cr` : '') +
+          ` · ${total}/${cap} cr this trimester${over ? ' — over cap' : ''}</div>` +
+          `<div class="rpl-module-list">` +
+          `<details class="rpl-course-block ${escapeHtml(course.category || 'stackable')} rpl-primary" open>` +
+          `<summary><span>${escapeHtml(course.name)} · reattempt</span><span class="rpl-course-cr">${cr}/${course.credits} cr</span></summary>` +
+          `<div class="rpl-unit-grid">` +
+          allUnits
+            .map((u) => {
+              const can = attemptable.has(u.id);
+              const on = can && selected.has(u.id);
+              return (
+                `<label class="rpl-unit${on ? ' on' : ''}"${can ? '' : ' style="opacity:.5"'}>` +
+                `<input type="checkbox" data-uid="${escapeHtml(u.id)}" ${on ? 'checked' : ''} ${can ? '' : 'disabled'}/>` +
+                (u.code ? `<span class="rpl-unit-code">${escapeHtml(u.code)}</span>` : '') +
+                `<span class="rpl-unit-name">${escapeHtml(u.name)}${can ? '' : ' (RPL)'}</span>` +
+                `<em>${u.credits} cr</em></label>`
+              );
+            })
+            .join('') +
+          `</div></details></div>` +
+          `<div class="rpl-module-actions">` +
+          `<button type="button" class="secondary" data-act="all">All units</button>` +
+          `<button type="button" class="secondary" data-act="cancel">Cancel</button>` +
+          `<button type="button" class="rpl-apply" data-act="save">Apply reattempt</button>` +
+          `</div></div>`;
+        dialog.querySelectorAll('input[type="checkbox"]').forEach((input) => {
+          input.addEventListener('change', () => {
+            if (input.checked) selected.add(input.dataset.uid);
+            else selected.delete(input.dataset.uid);
+            render_();
+          });
+        });
+        dialog.querySelector('[data-act="all"]').onclick = () => {
+          attemptable.forEach((id) => selected.add(id));
+          render_();
+        };
+        dialog.querySelector('[data-act="cancel"]').onclick = () => dialog.close();
+        dialog.querySelector('[data-act="save"]').onclick = () => {
+          const ids = [...selected].filter((id) => attemptable.has(id));
+          if (!ids.length) {
+            alert('Select at least one unit to reattempt, or turn off Reattempt for this trimester.');
+            return;
+          }
+          if (mcId && cr + mcCr > cap) {
+            if (!confirm(`Reattempt ${cr} cr + ${mcCr} cr micro-credential exceeds ${cap} cr. Remove the micro-credential from this trimester?`)) return;
+            plan.mc[idx] = CSMPlanner.EMPTY;
+          }
+          CSMPlanner.setReattemptUnits(plan, trimester, ids.length === attemptable.size ? null : ids);
+          dialog.close();
+          render();
+        };
+      }
+
+      render_();
+      if (!dialog.open) dialog.showModal();
     }
 
     function openRplMcPicker(trimester) {
@@ -4302,13 +4395,7 @@ ${cloneExportContent()}
         return String(a.name || '').localeCompare(String(b.name || ''));
       });
 
-      let dialog = document.getElementById('rplModuleDialog');
-      if (!dialog) {
-        dialog = document.createElement('dialog');
-        dialog.id = 'rplModuleDialog';
-        dialog.className = 'rpl-module-dialog';
-        document.body.appendChild(dialog);
-      }
+      const dialog = moduleDialog();
 
       const draft = courses.map((c) => {
         const prev = existing.find((s) => s.courseId === c.id);
@@ -4685,7 +4772,8 @@ ${cloneExportContent()}
           const tile = makeTile(info.name, info.kind, true);
           tile.classList.add('reattempt', 'reattempt-locked');
           addTileSticker(tile, `${reattemptStickerLabel(reattemptId)} · ${CSMPlanner.reattemptLoadAt(plan, trimester)} cr`, 'reattempt');
-          tile.title = `${info.name} — reattempt (turn off Reattempt in options to change)`;
+          tile.title = `${info.name} — reattempt ${CSMPlanner.reattemptLoadAt(plan, trimester)} cr — click to choose units`;
+          tile.addEventListener('click', () => openReattemptUnitPicker(trimester));
           bindOutcomeMenu(tile, 'reattempt', trimester);
           applyFailVisual(tile, 'reattempt', trimester);
           grid.appendChild(tile);
