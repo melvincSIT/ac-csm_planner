@@ -313,10 +313,6 @@
     return first || 'sep';
   }
 
-  function rplMaxTotalCredits() {
-    return DATA.rplMaxTotalCredits || 90;
-  }
-
   function rplWfeBlockCredits() {
     return DATA.rplWfeCredits || DATA.wfeCcCredits || 10;
   }
@@ -331,10 +327,6 @@
 
   function rplModuleUnitCredits() {
     return DATA.rplModuleCredits || 3;
-  }
-
-  function rplMaxMcPerTrimester() {
-    return DATA.rplMaxMcPerTrimester || 2;
   }
 
   function reattemptOfferWindow() {
@@ -459,12 +451,10 @@
 
   function setRplSelections(plan, trimester, selections) {
     migrateRplShape(plan);
-    const maxMc = rplMaxMcPerTrimester();
-    const capped = (selections || []).slice(0, maxMc).map((sel) => ({
+    plan.rplSelections[trimester - 1] = (selections || []).map((sel) => ({
       courseId: sel.courseId,
       unitIds: [...new Set(sel.unitIds || [])],
     }));
-    plan.rplSelections[trimester - 1] = capped;
     syncRplDerivedFromSelections(plan, trimester);
   }
 
@@ -553,8 +543,6 @@
       if (!id) return;
       total += scheduledCourseActivityCredits(plan, id);
     });
-    total += rplCreditsAt(plan, trimester);
-    total += rplWfeAt(plan, trimester);
     if (plan.careerCatalystAt === trimester) total += DATA.wfeCcCredits;
     if (plan.riweAt != null && isRiweActiveTrimester(plan, intakeKey, trimester) && !isOnLeave(plan, trimester)) {
       total += riweCreditsPerTrimester();
@@ -702,10 +690,8 @@
 
   function cycleRplCredits(current) {
     const steps = rplCreditSteps();
-    const max = rplMaxPerTrimester();
     const idx = steps.indexOf(current);
-    const next = idx < 0 ? steps[0] || 0 : steps[(idx + 1) % steps.length];
-    return Math.min(next, max);
+    return idx < 0 ? steps[0] || 0 : steps[(idx + 1) % steps.length];
   }
 
   function isTrimesterBlocked(plan, trimester) {
@@ -876,18 +862,26 @@
     return uniqueMcIds(plan).size >= (DATA.mcCount || 0);
   }
 
+  /** When set, RIWE/Capstone unlock on completed MCs (taken or RPL) rather than study year. */
+  function eligibilityByPrerequisite() {
+    return !!(DATA.constraints && DATA.constraints.eligibilityByPrerequisite);
+  }
+
   function canOfferRiwe(plan, trimester) {
+    if (eligibilityByPrerequisite()) return studyTrimesterIndex(plan, trimester) >= 1;
     const minYear = DATA.constraints.wfeRiweYear || 2;
     return studyYearAt(plan, trimester) >= minYear;
   }
 
   function minRiweStudyIndex(intakeKey) {
+    if (eligibilityByPrerequisite()) return 1;
     const slots = riweStudySlots(intakeKey);
     if (slots.length) return Math.min(...slots);
     return (DATA.constraints.wfeRiweYear || 2) * 3 - 2;
   }
 
   function canStartCapstone(plan, trimester) {
+    if (eligibilityByPrerequisite()) return studyTrimesterIndex(plan, trimester) >= 1;
     return studyYearAt(plan, trimester) >= DATA.constraints.capstoneMinYear;
   }
 
@@ -898,21 +892,31 @@
     return { name: c.name, kind: c.category };
   }
 
+  /**
+   * Distinct micro-credentials completed before `trimester` starts: passed attempts in
+   * earlier trimesters, plus courses fully exempted by RPL recorded up to that trimester.
+   */
   function countMcBefore(plan, trimester) {
-    let n = 0;
-    for (let t = 1; t < trimester; t++) {
-      const idx = t - 1;
-      if (
-        plan.mc[idx] ||
-        (plan.reattemptMc && plan.reattemptMc[idx]) ||
-        (plan.remoduleMc && plan.remoduleMc[idx])
-      ) {
-        n++;
-      } else if (rplMcAt(plan, t) && rplCreditsAt(plan, t) >= (DATA.mcCredits || 18)) {
-        n++;
-      }
-    }
-    return n;
+    const done = new Set();
+    allScheduledCourseEntries(plan).forEach(({ trimester: t, id, slot }) => {
+      if (t < trimester && !isFailedAttempt(plan, t, slot)) done.add(id);
+    });
+    migrateRplShape(plan);
+    const rplByCourse = {};
+    (plan.rplSelections || []).forEach((sels, i) => {
+      if (i + 1 > trimester) return;
+      (sels || []).forEach((sel) => {
+        rplByCourse[sel.courseId] = (rplByCourse[sel.courseId] || 0) + selectionCredits(sel);
+      });
+    });
+    Object.keys(rplByCourse).forEach((id) => {
+      const c = courseById(id);
+      if (c && rplByCourse[id] >= (c.credits || DATA.mcCredits || 18)) done.add(id);
+    });
+    (plan.rplMc || []).forEach((id, i) => {
+      if (id && i + 1 <= trimester && rplCreditsAt(plan, i + 1) >= (DATA.mcCredits || 18)) done.add(id);
+    });
+    return done.size;
   }
 
   function hasCareerCatalystCredit(plan) {
@@ -1761,31 +1765,29 @@
     }
 
     if (hasFeature('rpl')) {
-      if (totalRplCredits(plan) > rplMaxTotalCredits()) {
-        issues.push({
-          type: 'error',
-          msg: `Total RPL ${totalRplCredits(plan)} credits exceeds maximum ${rplMaxTotalCredits()}.`,
-        });
-      }
       (plan.rplCredits || []).forEach((cr, i) => {
         const t = i + 1;
         const credits = cr || 0;
         if (credits <= 0) return;
-        if (credits >= (DATA.mcCredits || 18)) {
-          const id = plan.rplMc && plan.rplMc[i];
-          if (!id) {
-            issues.push({
-              type: 'warn',
-              msg: `Trimester ${t}: RPL ${credits} cr — select exempted micro-credential.`,
-            });
-          } else if (allScheduledCourseEntries(plan).some((e) => e.id === id)) {
-            const c = courseById(id);
+        const sels = (plan.rplSelections && plan.rplSelections[i]) || [];
+        if (!sels.length) {
+          issues.push({
+            type: 'warn',
+            msg: `Trimester ${t}: RPL ${credits} cr — select exempted competency units.`,
+          });
+          return;
+        }
+        const scheduled = allScheduledCourseEntries(plan);
+        sels.forEach((sel) => {
+          const c = courseById(sel.courseId);
+          if (!c || selectionCredits(sel) < (c.credits || DATA.mcCredits || 18)) return;
+          if (scheduled.some((e) => e.id === sel.courseId)) {
             issues.push({
               type: 'error',
-              msg: `Trimester ${t}: ${c ? c.name : 'Micro-credential'} already scheduled; RPL duplicates it.`,
+              msg: `Trimester ${t}: ${c.name} is fully exempted by RPL but also scheduled.`,
             });
           }
-        }
+        });
       });
     }
 
@@ -1873,7 +1875,9 @@
     if (hasFeature('capstone') && !plan.capstone) {
       issues.push({
         type: 'warn',
-        msg: `${componentName('capstone')} not marked (study Year ${capYear}+ only).`,
+        msg: eligibilityByPrerequisite()
+          ? `${componentName('capstone')} not marked (${DATA.prerequisites.capstone.description}).`
+          : `${componentName('capstone')} not marked (study Year ${capYear}+ only).`,
       });
     } else if (hasFeature('capstone') && plan.capstone && capTs.length) {
       if (!canStartCapstone(plan, capTs[0])) {
@@ -2241,7 +2245,6 @@
     getDefaultIntakeKey,
     sanitizePlanSchedule,
     rplMaxPerTrimester,
-    rplMaxMcPerTrimester,
     rplCreditsAt,
     rplMcAt,
     rplSelectionsAt,
@@ -2249,6 +2252,7 @@
     courseUnits,
     courseRplCredits,
     courseRemainingCredits,
+    scheduledCourseActivityCredits,
     selectionCredits,
     cycleRplCredits,
     coursesForRpl,
@@ -2265,7 +2269,6 @@
     courseRetryTrimesters,
     trimesterActivityCredits,
     totalRplCredits,
-    rplMaxTotalCredits,
     rplWfeCredits: rplWfeBlockCredits,
     rplWfeBlockCredits,
     rplWfeMaxCredits,

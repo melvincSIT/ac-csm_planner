@@ -25,11 +25,11 @@ Created by `emptyPlan()`:
 }
 ```
 
-**Concurrent rows:** MC, Reattempt, and Remodule can each hold a different course in the same calendar trimester. Leave blocks all rows. **Max 24 credits per trimester** across all activity in that trimester (`trimesterActivityCredits`).
+**Concurrent rows:** MC, Reattempt, and Remodule can each hold a different course in the same calendar trimester. Leave blocks all rows. **Max 24 credits per trimester** of scheduled study in that trimester (`trimesterActivityCredits`); RPL exemptions do not count toward it.
 
 **Reattempt / remodule offering window:** Only allowed in the **2 trimesters** starting when a course is offered (`reattemptOfferWindowTrimesters` + `courseRetryTrimesters`).
 
-**RPL:** MC steps of 3 up to 18 cr; WFE RPL 10 cr; **max 90 cr RPL total** (`rplMaxTotalCredits`).
+**RPL:** credits granted for equivalent qualifications. MC RPL is chosen per competency unit, with no cap on units, micro-credentials, or total RPL credits. WFE RPL covers Career Catalyst (10 cr) and RIWE (10 cr).
 
 ---
 

@@ -342,6 +342,20 @@
       background: var(--reattempt-tile-border);
       color: #fff;
     }
+    .tile-sticker--rpl {
+      background: var(--rpl-tile-border);
+      color: #fff;
+    }
+    .rpl-course-block.rpl-irrelevant {
+      opacity: 0.48;
+      filter: grayscale(0.45);
+    }
+    .rpl-course-block.rpl-irrelevant summary {
+      color: var(--muted);
+    }
+    .rpl-course-block.rpl-primary {
+      box-shadow: 0 0 0 1.5px var(--accent);
+    }
     .catalog-card .tile-sticker {
       top: 0.18rem;
       right: 0.18rem;
@@ -431,6 +445,83 @@
       background: var(--bg);
       color: var(--text);
     }
+    .rpl-context {
+      display: flex;
+      flex-direction: column;
+      gap: 0.55rem;
+      margin: 0 0 0.75rem;
+    }
+    .rpl-context-panel {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--bg);
+      padding: 0.55rem 0.65rem 0.6rem;
+    }
+    .rpl-context-panel h4 {
+      margin: 0 0 0.35rem;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .rpl-context-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 0.28rem;
+    }
+    .rpl-context-list li {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 0.65rem;
+      font-size: 0.8rem;
+      line-height: 1.3;
+      color: var(--text);
+    }
+    .rpl-context-list .rpl-context-main {
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+    .rpl-context-list .rpl-context-meta {
+      flex: 0 0 auto;
+      font-weight: 700;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .rpl-context-empty {
+      margin: 0;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .rpl-context-total {
+      margin: 0.4rem 0 0;
+      padding-top: 0.4rem;
+      border-top: 1px solid var(--border);
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--text);
+      display: flex;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    .rpl-taking-tag {
+      display: inline-block;
+      margin-right: 0.35rem;
+      padding: 0.08rem 0.35rem;
+      border-radius: 4px;
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      vertical-align: middle;
+    }
     .rpl-module-list {
       display: flex;
       flex-direction: column;
@@ -516,13 +607,21 @@
       gap: 0.45rem;
       margin-top: 0.85rem;
     }
-    .rpl-module-actions button {
+    #rplModuleDialog .rpl-module-actions button {
       border-radius: 6px;
       height: 2.4rem;
       padding: 0 0.9rem;
       font-size: 0.88rem;
       font-weight: 600;
       font-family: inherit;
+      border: 1px solid var(--border);
+      background: var(--input-bg);
+      color: var(--text);
+    }
+    #rplModuleDialog .rpl-module-actions button.rpl-apply {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
     }
     .header-sit-brand {
       margin: 0;
@@ -2595,8 +2694,8 @@
       </div>
     </dialog>
 
-  <script src="data-embed.js?v=27"></script>
-  <script src="planner.js?v=27"></script>
+  <script src="data-embed.js?v=31"></script>
+  <script src="planner.js?v=31"></script>
   <script>
     let data, plan, intakeKey, startYear, programId;
     let creditsWereComplete = false;
@@ -3925,7 +4024,7 @@ ${cloneExportContent()}
           const rplRow = document.createElement('tr');
           rplRow.className = 'rpl-row timeline-advanced-section';
           rplRow.innerHTML =
-            '<td class="row-label">RPL<span class="row-label-hint">MC ≤2 · WFE ≤20 · max 24 cr</span></td>';
+            '<td class="row-label">RPL<span class="row-label-hint">Exempted credits</span></td>';
           appendTriColumns(rplRow, maxT, (t) => buildRplCell(t, ayGroups));
           body.appendChild(rplRow);
         }
@@ -4139,7 +4238,6 @@ ${cloneExportContent()}
 
     function openRplMcPicker(trimester) {
       const idx = trimester - 1;
-      const maxMc = CSMPlanner.rplMaxMcPerTrimester();
       const courses = CSMPlanner.coursesForRpl(plan, trimester);
       const existing = CSMPlanner.rplSelectionsAt(plan, trimester).map((sel) => ({
         courseId: sel.courseId,
@@ -4154,10 +4252,58 @@ ${cloneExportContent()}
           if (c) courses.unshift(c);
         }
       });
+
+      function scheduledMcIdThisTrimester() {
+        if (CSMPlanner.isOnReattempt(plan, trimester)) {
+          return (
+            (plan.reattemptMc && plan.reattemptMc[idx]) ||
+            (CSMPlanner.ensureReattemptCourse
+              ? CSMPlanner.ensureReattemptCourse(plan, trimester, intakeKey)
+              : null)
+          );
+        }
+        if (CSMPlanner.isOnRemodule(plan, trimester) && plan.remoduleMc && plan.remoduleMc[idx]) {
+          return plan.remoduleMc[idx];
+        }
+        return (plan.mc && plan.mc[idx]) || null;
+      }
+
+      const primaryMcId = scheduledMcIdThisTrimester();
+      if (primaryMcId && !courses.some((c) => c.id === primaryMcId)) {
+        const c = CSMPlanner.courseById
+          ? CSMPlanner.courseById(primaryMcId)
+          : (data.courses || []).find((x) => x.id === primaryMcId);
+        if (c) courses.unshift(c);
+      }
+
       if (!courses.length) {
         alert('No micro-credentials available for RPL.');
         return;
       }
+
+      const month = CSMPlanner.monthForTrimester
+        ? CSMPlanner.monthForTrimester(intakeKey, trimester)
+        : null;
+      function isOfferedThisTrimester(course) {
+        if (!course) return false;
+        if (month && course.intakeMonth) return course.intakeMonth === month;
+        if (CSMPlanner.isCourseOfferedInTrimester) {
+          return CSMPlanner.isCourseOfferedInTrimester(intakeKey, trimester, course.id);
+        }
+        return false;
+      }
+      function isRelevant(course) {
+        if (!course) return false;
+        if (primaryMcId && course.id === primaryMcId) return true;
+        return isOfferedThisTrimester(course);
+      }
+
+      courses.sort((a, b) => {
+        const aPri = primaryMcId && a.id === primaryMcId ? 0 : isOfferedThisTrimester(a) ? 1 : 2;
+        const bPri = primaryMcId && b.id === primaryMcId ? 0 : isOfferedThisTrimester(b) ? 1 : 2;
+        if (aPri !== bPri) return aPri - bPri;
+        return String(a.name || '').localeCompare(String(b.name || ''));
+      });
 
       let dialog = document.getElementById('rplModuleDialog');
       if (!dialog) {
@@ -4173,8 +4319,115 @@ ${cloneExportContent()}
           course: c,
           units: CSMPlanner.courseUnits(c),
           selected: new Set(prev ? [...prev.unitIds] : []),
+          relevant: isRelevant(c),
+          primary: !!(primaryMcId && c.id === primaryMcId),
         };
       });
+
+      const triLabel = CSMPlanner.trimesterLabel
+        ? CSMPlanner.trimesterLabel(intakeKey, trimester, startYear)
+        : `Trimester ${trimester}`;
+
+      function takingThisTrimester() {
+        const items = [];
+        const pushCourse = (id, tag) => {
+          if (!id) return;
+          const info = CSMPlanner.selectionLabel(id);
+          items.push({
+            tag,
+            name: info ? info.name : id,
+            credits: CSMPlanner.scheduledCourseActivityCredits
+              ? CSMPlanner.scheduledCourseActivityCredits(plan, id)
+              : (info && data.courses.find((c) => c.id === id)?.credits) || data.mcCredits || 18,
+          });
+        };
+        if (CSMPlanner.isOnReattempt(plan, trimester)) {
+          pushCourse(primaryMcId, 'Reattempt');
+        } else {
+          pushCourse(plan.mc && plan.mc[idx], 'MC');
+        }
+        if (CSMPlanner.isOnRemodule(plan, trimester)) {
+          pushCourse(plan.remoduleMc && plan.remoduleMc[idx], 'Remodule');
+        }
+        if (plan.careerCatalystAt === trimester) {
+          items.push({
+            tag: 'WFE',
+            name: CSMPlanner.componentName('wfe_cc'),
+            credits: data.wfeCcCredits || 10,
+          });
+        }
+        if (
+          plan.riweAt != null &&
+          CSMPlanner.isRiweActiveTrimester &&
+          CSMPlanner.isRiweActiveTrimester(plan, intakeKey, trimester)
+        ) {
+          items.push({
+            tag: 'RIWE',
+            name: CSMPlanner.componentName('riwe'),
+            credits: CSMPlanner.riweCreditsPerTrimester
+              ? CSMPlanner.riweCreditsPerTrimester()
+              : data.riweCreditsPerTrimester || 5,
+          });
+        }
+        if (
+          CSMPlanner.hasFeature('capstone') &&
+          CSMPlanner.capstoneTrimestersFor &&
+          CSMPlanner.capstoneTrimestersFor(plan, intakeKey, data.maxTotalTrimesters).includes(trimester)
+        ) {
+          items.push({
+            tag: 'Capstone',
+            name: CSMPlanner.componentName('capstone'),
+            credits: data.capstoneCredits || 16,
+          });
+        }
+        return items;
+      }
+
+      function previousRplEntries() {
+        const entries = [];
+        for (let t = 1; t < trimester; t++) {
+          const sels = CSMPlanner.rplSelectionsAt(plan, t);
+          const mcCr = CSMPlanner.rplCreditsAt(plan, t);
+          const wfeCr = CSMPlanner.rplWfeAt(plan, t);
+          if (!sels.length && !mcCr && !wfeCr) continue;
+          const label = CSMPlanner.trimesterLabel
+            ? CSMPlanner.trimesterLabel(intakeKey, t, startYear)
+            : `T${t}`;
+          const parts = [];
+          sels.forEach((sel) => {
+            const course = CSMPlanner.courseById
+              ? CSMPlanner.courseById(sel.courseId)
+              : (data.courses || []).find((x) => x.id === sel.courseId);
+            const units = CSMPlanner.courseUnits(course);
+            const picked = units.filter((u) => (sel.unitIds || []).includes(u.id));
+            const unitText = picked
+              .map((u) => `${u.code || u.id} ${u.name} (${u.credits} cr)`)
+              .join('; ');
+            const cr = CSMPlanner.selectionCredits(sel);
+            parts.push({
+              text: `${course ? course.name : sel.courseId}${unitText ? ` — ${unitText}` : ''}`,
+              credits: cr,
+            });
+          });
+          if (!sels.length && mcCr > 0 && plan.rplMc && plan.rplMc[t - 1]) {
+            const info = CSMPlanner.selectionLabel(plan.rplMc[t - 1]);
+            parts.push({
+              text: info ? info.name : plan.rplMc[t - 1],
+              credits: mcCr,
+            });
+          }
+          if (wfeCr > 0) {
+            parts.push({ text: `WFE RPL`, credits: wfeCr });
+          }
+          const triTotal = parts.reduce((s, p) => s + p.credits, 0) || mcCr + wfeCr;
+          entries.push({ trimester: t, label, parts, total: triTotal });
+        }
+        return entries;
+      }
+
+      function previousRplCreditsTotal(entries) {
+        return entries.reduce((s, e) => s + e.total, 0);
+      }
 
       function draftCredits() {
         return draft.reduce((sum, d) => {
@@ -4189,9 +4442,58 @@ ${cloneExportContent()}
         return draft.filter((d) => d.selected.size > 0).length;
       }
 
+      function renderContextHtml() {
+        const taking = takingThisTrimester();
+        const prior = previousRplEntries();
+        const priorTotal = previousRplCreditsTotal(prior);
+        const takingHtml = taking.length
+          ? `<ul class="rpl-context-list">${taking
+              .map(
+                (item) =>
+                  `<li><span class="rpl-context-main"><span class="rpl-taking-tag">${escapeHtml(
+                    item.tag
+                  )}</span>${escapeHtml(item.name)}</span>` +
+                  `<span class="rpl-context-meta">${item.credits} cr</span></li>`
+              )
+              .join('')}</ul>`
+          : `<p class="rpl-context-empty">No micro-credential or WFE scheduled in this trimester yet.</p>`;
+
+        const priorHtml = prior.length
+          ? `<ul class="rpl-context-list">${prior
+              .map((entry) => {
+                const detail = entry.parts
+                  .map((p) => `${p.text}${entry.parts.length > 1 ? ` (${p.credits} cr)` : ''}`)
+                  .join(' · ');
+                return (
+                  `<li><span class="rpl-context-main"><strong>${escapeHtml(entry.label)}</strong> — ${escapeHtml(
+                    detail
+                  )}</span>` +
+                  `<span class="rpl-context-meta">${entry.total} cr</span></li>`
+                );
+              })
+              .join('')}</ul>` +
+            `<div class="rpl-context-total"><span>Total previous RPL</span><span>${priorTotal} cr</span></div>`
+          : `<p class="rpl-context-empty">No RPL recorded in earlier trimesters.</p>` +
+            `<div class="rpl-context-total"><span>Total previous RPL</span><span>0 cr</span></div>`;
+
+        return (
+          `<div class="rpl-context">` +
+          `<section class="rpl-context-panel">` +
+          `<h4>This trimester · ${escapeHtml(triLabel)}</h4>` +
+          takingHtml +
+          `</section>` +
+          `<section class="rpl-context-panel">` +
+          `<h4>Previous RPL</h4>` +
+          priorHtml +
+          `</section>` +
+          `</div>`
+        );
+      }
+
       function renderDialog() {
         const cr = draftCredits();
         const mcCount = selectedCourseCount();
+        const priorTotal = previousRplCreditsTotal(previousRplEntries());
         const unitCrHint = draft
           .flatMap((d) => d.units.map((u) => u.credits))
           .filter((v, i, arr) => arr.indexOf(v) === i)
@@ -4200,8 +4502,9 @@ ${cloneExportContent()}
         dialog.innerHTML =
           `<div class="rpl-module-dialog-inner">` +
           `<h3>MC RPL — Trimester ${trimester}</h3>` +
-          `<p class="rpl-module-dialog-note">Select SIT competency units within up to <strong>${maxMc}</strong> micro-credentials this trimester. Credits follow each unit’s published value (${unitCrHint || 'varies'} cr). Full micro-credential = all of its units.</p>` +
-          `<div class="rpl-module-summary">${cr} cr selected · ${mcCount}/${maxMc} micro-credentials</div>` +
+          renderContextHtml() +
+          `<p class="rpl-module-dialog-note">The micro-credential scheduled this trimester is listed first with its competency units open. Other intake MCs are greyed. Tick every unit the candidate is exempted from through equivalent qualifications (${unitCrHint || 'varies'} cr per unit).</p>` +
+          `<div class="rpl-module-summary">${cr} cr this trimester · ${mcCount} MC${mcCount === 1 ? '' : 's'} · prior RPL ${priorTotal} cr · combined ${priorTotal + cr} cr</div>` +
           `<div class="rpl-module-list">` +
           draft
             .map((d, di) => {
@@ -4212,9 +4515,18 @@ ${cloneExportContent()}
               const full = cCr >= (d.course.credits || 18);
               const rem = Math.max(0, (d.course.credits || 18) - cCr);
               const cat = d.course.category || 'stackable';
+              const open = d.primary || (d.relevant && d.selected.size > 0) || (!primaryMcId && di === 0 && d.relevant);
+              const stateClass = [
+                d.primary ? 'rpl-primary' : '',
+                d.relevant ? '' : 'rpl-irrelevant',
+              ]
+                .filter(Boolean)
+                .join(' ');
               return (
-                `<details class="rpl-course-block ${escapeHtml(cat)}" ${d.selected.size ? 'open' : ''}>` +
-                `<summary><span>${escapeHtml(d.course.name)}</span>` +
+                `<details class="rpl-course-block ${escapeHtml(cat)} ${stateClass}" ${open ? 'open' : ''}>` +
+                `<summary><span>${escapeHtml(d.course.name)}${
+                  d.primary ? ' · this trimester' : d.relevant ? '' : ' · other intake'
+                }</span>` +
                 `<span class="rpl-course-cr">${cCr}/${d.course.credits} cr${full ? ' · full' : rem && cCr ? ` · ${rem} left` : ''}</span></summary>` +
                 `<div class="rpl-unit-grid">` +
                 d.units
@@ -4238,7 +4550,7 @@ ${cloneExportContent()}
           `<div class="rpl-module-actions">` +
           `<button type="button" class="secondary" data-act="clear">Clear</button>` +
           `<button type="button" class="secondary" data-act="cancel">Cancel</button>` +
-          `<button type="button" data-act="save">Apply RPL</button>` +
+          `<button type="button" class="rpl-apply" data-act="save">Apply RPL</button>` +
           `</div></div>`;
 
         dialog.querySelectorAll('input[type="checkbox"]').forEach((input) => {
@@ -4247,11 +4559,6 @@ ${cloneExportContent()}
             const uid = input.dataset.uid;
             const d = draft[di];
             if (input.checked) {
-              if (!d.selected.size && selectedCourseCount() >= maxMc) {
-                input.checked = false;
-                alert(`RPL is limited to ${maxMc} micro-credentials per trimester.`);
-                return;
-              }
               d.selected.add(uid);
             } else {
               d.selected.delete(uid);
@@ -4268,11 +4575,6 @@ ${cloneExportContent()}
           const sels = draft
             .filter((d) => d.selected.size)
             .map((d) => ({ courseId: d.course.id, unitIds: [...d.selected] }));
-          const total = sels.reduce((s, sel) => s + CSMPlanner.selectionCredits(sel), 0);
-          if (total > CSMPlanner.rplMaxPerTrimester()) {
-            alert(`MC RPL ${total} cr exceeds the ${CSMPlanner.rplMaxPerTrimester()} cr per-trimester activity budget for RPL alone.`);
-            return;
-          }
           CSMPlanner.setRplSelections(plan, trimester, sels);
           dialog.close();
           render();
@@ -4296,26 +4598,22 @@ ${cloneExportContent()}
       const wfeMax = CSMPlanner.rplWfeMaxCredits();
 
       if (credits > 0 || sels.length) {
-        const names = sels
+        const tile = makeTile('MC RPL', 'rpl', true);
+        addTileSticker(tile, `${credits} cr`, 'rpl');
+        const detail = sels
           .map((sel) => {
             const info = CSMPlanner.selectionLabel(sel.courseId);
             const cr = CSMPlanner.selectionCredits(sel);
-            const rem = CSMPlanner.courseRemainingCredits(plan, sel.courseId);
-            const short = info ? info.name.split(' ')[0] : sel.courseId;
-            return rem > 0 && cr < (info ? data.mcCredits || 18 : 18)
-              ? `${short} ${cr}cr (${rem} left)`
-              : `${short} ${cr}cr`;
+            return `${info ? info.name : sel.courseId} (${cr} cr)`;
           })
-          .join('\n');
-        const label = names || `MC\n${credits} cr`;
-        const tile = makeTile(label, 'rpl', true);
-        tile.title = `MC RPL: ${credits} cr — click to edit modules`;
+          .join(', ');
+        tile.title = `MC RPL: ${credits} cr${detail ? ` — ${detail}` : ''} — click to edit`;
         tile.addEventListener('click', () => openRplMcPicker(trimester));
         grid.appendChild(tile);
       } else {
         const tile = makeTile('MC RPL', 'rpl', false);
         tile.classList.add('option', 'compact');
-        tile.title = `MC RPL — pick modules (up to ${CSMPlanner.rplMaxMcPerTrimester()} MCs, max ${CSMPlanner.rplMaxPerTrimester()} cr/trimester)`;
+        tile.title = 'MC RPL — pick exempted competency units';
         tile.addEventListener('click', () => openRplMcPicker(trimester));
         grid.appendChild(tile);
       }
@@ -4406,12 +4704,15 @@ ${cloneExportContent()}
       const quotaFull = CSMPlanner.mcQuotaFilled(plan);
       if (current) {
         const info = CSMPlanner.selectionLabel(current);
+        const rplCr = CSMPlanner.courseRplCredits
+          ? CSMPlanner.courseRplCredits(plan, current)
+          : 0;
         const rem = CSMPlanner.courseRemainingCredits(plan, current);
         const fullCr = info && (data.courses.find((c) => c.id === current)?.credits || data.mcCredits || 18);
         const tile = makeTile(info.name, info.kind, true);
-        if (rem > 0 && rem < fullCr) {
-          addTileSticker(tile, `${rem} cr left`, 'reattempt');
-          tile.title = `${info.name} — ${rem} credits remaining after RPL — click to remove`;
+        if (rplCr > 0 && rem < fullCr) {
+          addTileSticker(tile, `${rplCr} CR RPL`, 'rpl');
+          tile.title = `${info.name} — ${rplCr} cr RPL (${rem} cr remaining to complete) — click to remove`;
         } else {
           tile.title = info.name + ' — click to remove';
         }
