@@ -2694,8 +2694,8 @@
       </div>
     </dialog>
 
-  <script src="data-embed.js?v=35"></script>
-  <script src="planner.js?v=35"></script>
+  <script src="data-embed.js?v=36"></script>
+  <script src="planner.js?v=36"></script>
   <script>
     let data, plan, intakeKey, startYear, programId;
     let creditsWereComplete = false;
@@ -3008,7 +3008,7 @@
     }
 
     function timelineRowLabel(label, hint) {
-      const main = CSMPlanner.rowLabelText(label);
+      const main = escapeHtml(CSMPlanner.rowLabelText(label));
       if (!hint) return `<span class="row-label-text">${main}</span>`;
       return `<span class="row-label-text">${main}</span><span class="row-label-hint">${escapeHtml(hint)}</span>`;
     }
@@ -5285,15 +5285,22 @@ ${cloneExportContent()}
       if (!analysis.issues.length) {
         ul.innerHTML = '<li>No issues — plan looks good.</li>';
       } else {
-        ul.innerHTML = analysis.issues.map((i) => `<li class="${i.type}">${i.msg}</li>`).join('');
+        const allowedType = { error: 'error', warn: 'warn', info: 'info' };
+        ul.innerHTML = analysis.issues
+          .map((i) => {
+            const type = allowedType[i.type] || 'info';
+            return `<li class="${type}">${escapeHtml(i.msg)}</li>`;
+          })
+          .join('');
       }
     }
 
     init().catch((e) => {
-      document.body.insertAdjacentHTML(
-        'afterbegin',
-        `<div style="margin:1rem;padding:1rem;background:#fde8ec;color:#b42318;border-radius:8px;font-weight:600">Error: ${e.message}</div>`
-      );
+      const banner = document.createElement('div');
+      banner.style.cssText =
+        'margin:1rem;padding:1rem;background:#fde8ec;color:#b42318;border-radius:8px;font-weight:600';
+      banner.textContent = `Error: ${e && e.message ? e.message : 'Failed to start planner'}`;
+      document.body.insertAdjacentElement('afterbegin', banner);
     });
   </script>
 </body>
