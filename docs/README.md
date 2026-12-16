@@ -36,15 +36,16 @@ A static, client-side web app that lets students and advisors **plan a CSM (Comp
 ## Quick start (local)
 
 ```sh
-./start-planner.sh          # http://localhost:8080
-# or: python3 -m http.server 8080
+./start-planner.sh          # http://127.0.0.1:8080
 ```
 
 Scripts load in this order:
 
 ```html
-<script src="data-embed.js?v=5"></script>
-<script src="planner.js?v=5"></script>
+<script src="boot.js"></script>
+<script src="data-embed.js"></script>
+<script src="planner.js"></script>
+<script src="app.js"></script>
 ```
 
 With a local HTTP server, `CSMPlanner.loadData()` fetches `data.json`. On `file://` or fetch failure, it falls back to `global.__CSM_PROGRAMME_DATA__` from `data-embed.js`.

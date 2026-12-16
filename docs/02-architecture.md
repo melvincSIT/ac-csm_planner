@@ -4,12 +4,15 @@
 
 ```
 AC-CSM_Tool/
-├── index.html              # UI, styles, app bootstrap, render/export
+├── index.html              # UI markup, styles and browser policy
+├── boot.js                 # Apply saved theme/fullscreen before first paint
+├── app.js                  # UI events, rendering and export
 ├── planner.js              # CSMPlanner — all business logic
 ├── data.json               # Authoritative programme registry (edit this)
 ├── data-embed.js           # Mirror of data.json for offline/file:// fallback
 ├── start-planner.sh        # Local dev server (macOS/Linux)
 ├── start-planner.bat       # Local dev server (Windows)
+├── serve_planner.py        # Allowlisted staging and loopback preview
 ├── verify.py               # AC data checks vs Excel v2
 ├── docs/                   # This documentation set
 ├── assets/banners/         # Programme banner images (referenced by data.json)
@@ -25,7 +28,7 @@ AC-CSM_Tool/
 
 ```
 ┌─────────────────────────────────────────────────────────┐
-│  index.html (presentation + interaction)                │
+│  index.html + app.js (presentation + interaction)       │
 │  - DOM build/update                                     │
 │  - Event handlers → mutate plan → render()              │
 │  - Export HTML clone                                    │
@@ -44,19 +47,20 @@ AC-CSM_Tool/
 └─────────────────────────────────────────────────────────┘
 ```
 
-**Rule for changes:** Put schedulable rules in `planner.js`; put programme-specific constants in `data.json`. Keep `index.html` as thin orchestration + DOM as possible (historically some logic leaked into UI builders — prefer `CSMPlanner` for new rules).
+**Rule for changes:** Put schedulable rules in `planner.js`; put programme-specific constants in `data.json`. Keep `app.js` focused on orchestration and DOM changes.
 
 ---
 
 ## Script load order
 
 ```html
-<script src="data-embed.js?v=5"></script>   <!-- sets global.__CSM_PROGRAMME_DATA__ -->
-<script src="planner.js?v=5"></script>      <!-- defines global.CSMPlanner -->
-<!-- inline app script in index.html -->
+<script src="boot.js"></script>        <!-- head: saves first-paint styling -->
+<script src="data-embed.js"></script>  <!-- sets global.__CSM_PROGRAMME_DATA__ -->
+<script src="planner.js"></script>     <!-- defines global.CSMPlanner -->
+<script src="app.js"></script>         <!-- initializes UI -->
 ```
 
-Early `<head>` inline script reads `localStorage` for theme/fullscreen before paint to avoid flash.
+The early `<head>` script reads `localStorage` for theme/fullscreen before paint.
 
 ---
 
@@ -64,14 +68,14 @@ Early `<head>` inline script reads `localStorage` for theme/fullscreen before pa
 
 1. If registry not loaded: `fetch('data.json')` → on success parse JSON.
 2. On fetch failure (e.g. `file://`): use `global.__CSM_PROGRAMME_DATA__`.
-3. `normalizeRegistry(raw)` — accepts either multi-programme `{ programs: {...} }` or legacy single-programme object.
+3. `normalizeRegistry(raw)` — validates credit fields, unique course/unit IDs, programme structure and local banner paths. It accepts both multi-programme and legacy single-programme catalogues.
 4. `applyProgram(programId)` — sets module-level `DATA` to the active programme object.
 
-`init()` in `index.html` calls `loadData(LOCKED_PROGRAM_ID)` where `LOCKED_PROGRAM_ID = 'applied-computing'`.
+`init()` in `app.js` loads the saved programme if present, or the default programme.
 
 ---
 
-## Runtime state (`index.html`)
+## Runtime state (`app.js`)
 
 | Variable | Role |
 |----------|------|

@@ -192,18 +192,51 @@
   }
 
   function normalizeRegistry(raw) {
-    if (raw && raw.programs) return raw;
-    return {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Invalid programme catalogue.');
+    const registry = raw.programs ? raw : {
       institution: raw.institution,
       defaultProgramId: raw.id || 'applied-computing',
       programs: { [raw.id || 'applied-computing']: raw },
     };
+    const record = (value) => value && typeof value === 'object' && !Array.isArray(value);
+    const integer = (value, min, max) => Number.isSafeInteger(value) && value >= min && value <= max;
+    const keys = ['mcCount', 'foundationCount', 'stackableCount', 'wfeCcCredits', 'riweCredits', 'capstoneCredits'];
+    const validId = (id) => typeof id === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(id);
+    const fail = () => { throw new Error('Invalid programme catalogue.'); };
+    if (!record(registry.programs) || !Object.hasOwn(registry.programs, registry.defaultProgramId)) fail();
+    for (const [id, program] of Object.entries(registry.programs)) {
+      if (!validId(id) || !record(program) || !integer(program.totalCredits, 1, 1000) ||
+          !integer(program.mcCredits, 1, 1000) || keys.some((key) => !integer(program[key], 0, 1000)) ||
+          !integer(program.maxTotalTrimesters, 1, 100) ||
+          !integer(program.maxCoreTrimesters, 1, program.maxTotalTrimesters) ||
+          (program.bannerImage != null &&
+            (typeof program.bannerImage !== 'string' || !/^assets\/banners\/[a-z0-9-]+\.jpg$/.test(program.bannerImage))) ||
+          !record(program.intakes) || !Array.isArray(program.courses)) fail();
+      const courseIds = new Set();
+      for (const course of program.courses) {
+        if (!record(course) || !validId(course.id) || courseIds.has(course.id) ||
+            typeof course.name !== 'string' || !integer(course.credits, 1, program.totalCredits)) fail();
+        courseIds.add(course.id);
+        if (course.modules == null) continue;
+        if (!Array.isArray(course.modules) || !course.modules.length) fail();
+        const unitIds = new Set();
+        let total = 0;
+        for (const unit of course.modules) {
+          if (!record(unit) || !validId(unit.id || unit.code) || unitIds.has(unit.id || unit.code) ||
+              typeof unit.name !== 'string' || !integer(unit.credits, 1, course.credits)) fail();
+          unitIds.add(unit.id || unit.code);
+          total += unit.credits;
+        }
+        if (total !== course.credits) fail();
+      }
+    }
+    return registry;
   }
 
   function applyProgram(programId) {
     if (!REGISTRY) throw new Error('Programme registry not loaded.');
-    const program = REGISTRY.programs[programId];
-    if (!program) throw new Error(`Unknown programme: ${programId}`);
+    const program = Object.hasOwn(REGISTRY.programs, programId) && REGISTRY.programs[programId];
+    if (!program) throw new Error('Unknown programme.');
     ACTIVE_PROGRAM_ID = programId;
     DATA = program;
     return DATA;
@@ -337,7 +370,7 @@
     return DATA.rplCreditSteps || [0, 3, 6, 9, 12, 15, 18];
   }
 
-  /** Normalize legacy boolean WFE RPL and ensure selection arrays exist. */
+  /** Normalize structured RPL, keeping the earliest award of each catalogue unit. */
   function migrateRplShape(plan) {
     if (!plan.rplWfe) plan.rplWfe = new Array(DATA.maxTotalTrimesters).fill(0);
     for (let i = 0; i < plan.rplWfe.length; i++) {
@@ -346,14 +379,37 @@
       else if (v === false || v == null) plan.rplWfe[i] = 0;
       else plan.rplWfe[i] = Number(v) || 0;
     }
-    if (!plan.rplSelections) {
+    if (!Array.isArray(plan.rplSelections)) {
       plan.rplSelections = new Array(DATA.maxTotalTrimesters).fill(null).map(() => []);
     }
     while (plan.rplSelections.length < DATA.maxTotalTrimesters) plan.rplSelections.push([]);
+    const awarded = new Map();
     for (let i = 0; i < plan.rplSelections.length; i++) {
-      if (!Array.isArray(plan.rplSelections[i])) plan.rplSelections[i] = [];
-      if (plan.rplSelections[i].length) syncRplDerivedFromSelections(plan, i + 1);
+      const current = plan.rplSelections[i];
+      if (!Array.isArray(current)) plan.rplSelections[i] = [];
+      else if (current.length) {
+        plan.rplSelections[i] = normalizeRplSelections(current, awarded);
+        syncRplDerivedFromSelections(plan, i + 1);
+      }
     }
+  }
+
+  function normalizeRplSelections(selections, awarded) {
+    const result = new Map();
+    for (const sel of selections) {
+      const course = courseById(sel?.courseId);
+      if (!course || !Array.isArray(sel.unitIds)) continue;
+      if (!awarded.has(course.id)) awarded.set(course.id, new Set());
+      const used = awarded.get(course.id);
+      const selected = new Set(sel.unitIds);
+      for (const unit of courseUnits(course)) {
+        if (!selected.has(unit.id) || used.has(unit.id)) continue;
+        if (!result.has(course.id)) result.set(course.id, []);
+        result.get(course.id).push(unit.id);
+        used.add(unit.id);
+      }
+    }
+    return Array.from(result, ([courseId, unitIds]) => ({ courseId, unitIds }));
   }
 
   function courseUnits(course) {
@@ -470,29 +526,65 @@
   }
 
   function setRplSelections(plan, trimester, selections) {
+    if (!Number.isInteger(trimester) || trimester < 1 || trimester > DATA.maxTotalTrimesters) return;
     migrateRplShape(plan);
-    plan.rplSelections[trimester - 1] = (selections || []).map((sel) => ({
-      courseId: sel.courseId,
-      unitIds: [...new Set(sel.unitIds || [])],
-    }));
+    const awarded = new Map();
+    plan.rplSelections.forEach((entries, i) => {
+      if (i !== trimester - 1) normalizeRplSelections(entries, awarded);
+    });
+    plan.rplSelections[trimester - 1] = normalizeRplSelections(
+      Array.isArray(selections) ? selections : [], awarded
+    );
     syncRplDerivedFromSelections(plan, trimester);
   }
 
-  function courseRplCredits(plan, courseId) {
-    let total = 0;
+  function rplUnitAwardTrimesters(plan, excludedTrimester) {
     migrateRplShape(plan);
-    (plan.rplSelections || []).forEach((sels) => {
-      (sels || []).forEach((sel) => {
-        if (sel.courseId === courseId) total += selectionCredits(sel);
+    const courses = new Map();
+    plan.rplSelections.forEach((entries, idx) => {
+      if (idx + 1 === excludedTrimester) return;
+      entries.forEach(({ courseId, unitIds }) => {
+        if (!courses.has(courseId)) courses.set(courseId, new Map());
+        unitIds.forEach((id) => courses.get(courseId).set(id, idx + 1));
       });
     });
-    // Legacy full-MC RPL without selections
-    if (total === 0 && plan.rplMc && plan.rplCredits) {
-      plan.rplMc.forEach((id, i) => {
-        if (id === courseId) total += plan.rplCredits[i] || 0;
-      });
+    return courses;
+  }
+
+  function rplCreditSummary(plan, beforeTrimester = Infinity) {
+    migrateRplShape(plan);
+    const byCourse = new Map();
+    let unattributed = 0;
+    const add = (course, credits) => {
+      byCourse.set(course.id, Math.min(course.credits, (byCourse.get(course.id) || 0) + credits));
+    };
+    plan.rplSelections.forEach((entries, idx) => {
+      if (idx + 1 >= beforeTrimester) return;
+      if (entries.length) {
+        entries.forEach((sel) => add(courseById(sel.courseId), selectionCredits(sel)));
+        return;
+      }
+      // Older plans can have credits without unit IDs; retain these without
+      // letting a named legacy award exceed its course's credit value.
+      const credits = rplCreditsAt(plan, idx + 1);
+      if (credits <= 0) return;
+      const course = courseById(rplMcAt(plan, idx + 1));
+      if (course) add(course, credits);
+      else unattributed += credits;
+    });
+    return { byCourse, unattributed };
+  }
+
+  function courseRplCredits(plan, courseId) {
+    return rplCreditSummary(plan).byCourse.get(courseId) || 0;
+  }
+
+  function fullyExemptedCourseIds(plan, beforeTrimester) {
+    const ids = new Set();
+    for (const [id, credits] of rplCreditSummary(plan, beforeTrimester).byCourse) {
+      if (credits >= courseById(id).credits) ids.add(id);
     }
-    return total;
+    return ids;
   }
 
   function courseRemainingCredits(plan, courseId) {
@@ -534,12 +626,9 @@
   }
 
   function totalRplCredits(plan) {
-    migrateRplShape(plan);
-    let total = 0;
-    (plan.rplCredits || []).forEach((cr) => {
-      total += cr || 0;
-    });
-    total += totalWfeRplCredits(plan);
+    const { byCourse, unattributed } = rplCreditSummary(plan);
+    let total = unattributed + totalWfeRplCredits(plan);
+    for (const credits of byCourse.values()) total += credits;
     return total;
   }
 
@@ -628,19 +717,9 @@
   }
 
   function uniqueMcIds(plan) {
-    const ids = new Set();
+    const ids = fullyExemptedCourseIds(plan);
     allScheduledCourseEntries(plan).forEach(({ trimester: t, id, slot }) => {
       if (id && !isFailedAttempt(plan, t, slot)) ids.add(id);
-    });
-    migrateRplShape(plan);
-    (plan.rplSelections || []).forEach((sels) => {
-      (sels || []).forEach((sel) => {
-        const c = courseById(sel.courseId);
-        if (c && selectionCredits(sel) >= (c.credits || DATA.mcCredits || 18)) ids.add(sel.courseId);
-      });
-    });
-    (plan.rplMc || []).forEach((id, i) => {
-      if (id && rplCreditsAt(plan, i + 1) >= (DATA.mcCredits || 18)) ids.add(id);
     });
     return ids;
   }
@@ -976,24 +1055,9 @@
    * courses fully exempted by RPL, both in earlier trimesters.
    */
   function countMcBefore(plan, trimester) {
-    const done = new Set();
+    const done = fullyExemptedCourseIds(plan, trimester);
     allScheduledCourseEntries(plan).forEach(({ trimester: t, id, slot }) => {
       if (t < trimester && !isFailedAttempt(plan, t, slot)) done.add(id);
-    });
-    migrateRplShape(plan);
-    const rplByCourse = {};
-    (plan.rplSelections || []).forEach((sels, i) => {
-      if (i + 1 >= trimester) return;
-      (sels || []).forEach((sel) => {
-        rplByCourse[sel.courseId] = (rplByCourse[sel.courseId] || 0) + selectionCredits(sel);
-      });
-    });
-    Object.keys(rplByCourse).forEach((id) => {
-      const c = courseById(id);
-      if (c && rplByCourse[id] >= (c.credits || DATA.mcCredits || 18)) done.add(id);
-    });
-    (plan.rplMc || []).forEach((id, i) => {
-      if (id && i + 1 < trimester && rplCreditsAt(plan, i + 1) >= (DATA.mcCredits || 18)) done.add(id);
     });
     return done.size;
   }
@@ -1465,7 +1529,8 @@
       riwe = riweFromRpl(plan);
     }
     let capstone = plan.capstone || plan.capstoneAt != null ? DATA.capstoneCredits : 0;
-    let rpl = 0;
+    const rplSummary = rplCreditSummary(plan);
+    let rpl = rplSummary.unattributed;
 
     addUniqueMcCredits(plan, countedMc, (c) => {
       mc += c.credits;
@@ -1473,46 +1538,17 @@
       else stackable += c.credits;
     });
 
-    // Partial MC RPL (and multi-MC RPL that isn't a single full exemption).
-    (plan.rplSelections || []).forEach((sels) => {
-      (sels || []).forEach((sel) => {
-        const c = courseById(sel.courseId);
-        const cr = selectionCredits(sel);
-        if (!c || cr <= 0) return;
-        if (cr >= (c.credits || DATA.mcCredits || 18)) {
-          if (!countedMc.has(c.id)) {
-            countedMc.add(c.id);
-            mc += c.credits;
-            if (isFoundation(c)) foundation += c.credits;
-            else stackable += c.credits;
-          }
-        } else if (!countedMc.has(c.id)) {
-          // Only count partial RPL if the course isn't already taken/passed on the timeline.
-          rpl += cr;
-        }
-      });
-    });
-
-    // Legacy rplCredits without selections
-    (plan.rplCredits || []).forEach((cr, i) => {
-      const credits = cr || 0;
-      if (credits <= 0) return;
-      if ((plan.rplSelections?.[i] || []).length) return;
-      const id = plan.rplMc && plan.rplMc[i];
-      if (id && credits >= (DATA.mcCredits || 18)) {
-        if (!countedMc.has(id)) {
-          const c = courseById(id);
-          if (c) {
-            countedMc.add(id);
-            mc += c.credits;
-            if (isFoundation(c)) foundation += c.credits;
-            else stackable += c.credits;
-          }
-        }
+    for (const [id, credits] of rplSummary.byCourse) {
+      if (countedMc.has(id)) continue;
+      const course = courseById(id);
+      if (credits >= course.credits) {
+        mc += course.credits;
+        if (isFoundation(course)) foundation += course.credits;
+        else stackable += course.credits;
       } else {
         rpl += credits;
       }
-    });
+    }
 
     return { mc, foundation, stackable, wfeCc, riwe, capstone, rpl, total: mc + wfeCc + riwe + capstone + rpl };
   }
@@ -1864,26 +1900,18 @@
     if (hasFeature('rpl')) {
       (plan.rplCredits || []).forEach((cr, i) => {
         const t = i + 1;
-        const credits = cr || 0;
-        if (credits <= 0) return;
-        const sels = (plan.rplSelections && plan.rplSelections[i]) || [];
-        if (!sels.length) {
+        if (cr > 0 && !plan.rplSelections[i]?.length && !courseById(rplMcAt(plan, t))) {
           issues.push({
             type: 'warn',
-            msg: `Trimester ${t}: RPL ${credits} cr — select exempted competency units.`,
+            msg: `Trimester ${t}: RPL ${cr} cr — select exempted competency units.`,
           });
-          return;
         }
-        const scheduled = allScheduledCourseEntries(plan);
-        sels.forEach((sel) => {
-          const c = courseById(sel.courseId);
-          if (!c || selectionCredits(sel) < (c.credits || DATA.mcCredits || 18)) return;
-          if (scheduled.some((e) => e.id === sel.courseId)) {
-            issues.push({
-              type: 'error',
-              msg: `Trimester ${t}: ${c.name} is fully exempted by RPL but also scheduled.`,
-            });
-          }
+      });
+      const exempted = fullyExemptedCourseIds(plan);
+      allScheduledCourseEntries(plan).forEach(({ id, trimester }) => {
+        if (exempted.has(id)) issues.push({
+          type: 'error',
+          msg: `Trimester ${trimester}: ${courseById(id).name} is fully exempted by RPL but also scheduled.`,
         });
       });
     }
@@ -2268,11 +2296,6 @@
   }
 
   function setData(d) {
-    if (d.programs) {
-      REGISTRY = d;
-      applyProgram(REGISTRY.defaultProgramId);
-      return;
-    }
     REGISTRY = normalizeRegistry(d);
     applyProgram(REGISTRY.defaultProgramId);
   }
@@ -2356,6 +2379,7 @@
     rplCreditsAt,
     rplMcAt,
     rplSelectionsAt,
+    rplUnitAwardTrimesters,
     setRplSelections,
     courseUnits,
     courseRplCredits,

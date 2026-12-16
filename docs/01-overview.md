@@ -21,7 +21,7 @@ It is **advisory**, not an official registration system. Rules are encoded from 
 | Logic | Vanilla JavaScript IIFE → `global.CSMPlanner` |
 | UI | Single `index.html` (~4k lines): inline CSS + inline app script |
 | Data | JSON registry in `data.json` (+ embedded copy in `data-embed.js`) |
-| Deploy | GitHub Pages — entire repo root uploaded as static site |
+| Deploy | GitHub Pages — only allowlisted runtime files are uploaded |
 | Build | **None** — no bundler, npm, or compile step |
 
 ---

@@ -7,7 +7,7 @@ Workflow: `.github/workflows/deploy-pages.yml`
 | Setting | Value |
 |---------|-------|
 | Trigger | Push to `main`, manual `workflow_dispatch` |
-| Artifact | Entire repository root (no build) |
+| Artifact | Runtime-only `_site` directory staged by `serve_planner.py` |
 | URL | https://melvincsit.github.io/ac-csm_planner/ |
 
 Requirements: GitHub Pages enabled for the repo; `github-pages` environment configured.
@@ -16,14 +16,16 @@ Requirements: GitHub Pages enabled for the repo; `github-pages` environment conf
 
 ## Release checklist
 
-1. Edit `data.json` and/or `planner.js` and/or `index.html`
+1. Edit the catalogue, planner logic, or UI files as needed.
 2. If `data.json` changed → regenerate `data-embed.js` (see [03-data-schema.md](./03-data-schema.md))
 3. Bump cache-bust query on script tags in `index.html`:
    ```html
+   <script src="boot.js?v=N"></script>
    <script src="data-embed.js?v=N"></script>
    <script src="planner.js?v=N"></script>
+   <script src="app.js?v=N"></script>
    ```
-4. Run `verify.py` if AC data changed (requires Excel + venv)
+4. Run `node --test tests/planner-security.test.js`. Run `verify.py` if AC data changed (requires Excel + venv).
 5. Commit, push to `main`
 6. Confirm Actions workflow succeeds
 7. Hard-refresh live site (CDN/browser cache)
@@ -38,7 +40,7 @@ Stale GitHub Pages builds were served in Jul 2026 until:
 - `.nojekyll` present (if applicable)
 - `?v=N` on scripts incremented on each logic/data deploy
 
-Always increment `?v=` when changing `planner.js` or embedded data.
+Always increment the relevant `?v=` when changing a runtime script.
 
 ---
 
@@ -102,7 +104,8 @@ git push --force origin main
 
 **Windows:** `start-planner.bat`
 
-Uses `python3 -m http.server`. Open `http://localhost:PORT/`.
+Open `http://127.0.0.1:PORT/`. The launcher binds to loopback and serves a
+temporary copy of only the runtime files. Restart after editing files.
 
 With HTTP server, `fetch('data.json')` wins over embed — good for editing JSON without regenerating embed during dev. Regenerate embed before commit/deploy.
 
@@ -110,13 +113,18 @@ With HTTP server, `fetch('data.json')` wins over embed — good for editing JSON
 
 ## What gets deployed
 
-Everything in repo root including:
+Only the HTML, JavaScript, catalogue and approved banners listed in
+`serve_planner.py` are uploaded. Documentation and tooling stay in the public
+GitHub repository but are not served from Pages. Local workbooks and untracked
+files are not included. GitHub Actions are pinned to commit SHAs.
 
-- `docs/` (this documentation)
-- `verify.py`, Excel files if committed
-- Untracked assets are **not** deployed unless committed
+Add new banner files to the allowlist as well as `data.json`.
 
-Banner paths in `data.json` must exist in repo for production images (check `assets/banners/`).
+The page enforces a meta CSP without inline scripts and suppresses outgoing
+referrers. Exported HTML disallows scripts. Local previews also send framing and
+MIME-type headers. GitHub Pages does not provide repository-controlled response
+headers: public clickjacking protection requires a header-capable host or proxy,
+because `frame-ancestors` is ignored in a meta CSP.
 
 ---
 
