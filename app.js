@@ -1130,7 +1130,7 @@ ${cloneExportContent()}
             <div class="stat-badge" title="${escapeHtml(cl.stackable || 'Stackable')} credits">${bd.stackable}</div>
             <span class="stat-denom">/${stackableTarget}</span>
           </div>
-          <div class="stat-name" title="${escapeHtml(cl.stackable || 'Stackable')}">${escapeHtml(shortStatName(cl.stackable, 8))}</div>
+          <div class="stat-name" title="${escapeHtml(cl.stackable || 'Stackable')}">${escapeHtml(cl.stackableShort || shortStatName(cl.stackable, 8))}</div>
         </div>`,
       ];
       if (CSMPlanner.hasFeature('wfeCc')) {
@@ -2526,11 +2526,16 @@ ${cloneExportContent()}
         }
         if (stackables.length) {
           const blockClass = foundations.length ? 'catalog-block-bottom' : 'catalog-block-top';
-          bottomHtml =
-            `<div class="${blockClass}">` +
-            `<div class="catalog-section-label">${escapeHtml(labels.stackable)}</div>` +
-            stackables.map(cardCourse).join('') +
-            '</div>';
+          const section = (label, courses) =>
+            courses.length
+              ? `<div class="catalog-section-label">${escapeHtml(label)}</div>` + courses.map(cardCourse).join('')
+              : '';
+          const typed = stackables.some((c) => c.sitType);
+          const sections = typed
+            ? section(labels.specialised || 'Specialised', stackables.filter((c) => c.sitType !== 'Elective')) +
+              section(labels.elective || 'Elective', stackables.filter((c) => c.sitType === 'Elective'))
+            : section(labels.stackable, stackables);
+          bottomHtml = `<div class="${blockClass}">` + sections + '</div>';
         }
 
         const body =

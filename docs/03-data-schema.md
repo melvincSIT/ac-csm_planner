@@ -32,7 +32,7 @@
 | `sitUrl` | SIT programme page | External link |
 | `bannerImage` | `"assets/banners/applied-computing.jpg"` | Hero image path |
 | `bannerPosition` | `"center center"` | CSS background-position |
-| `catalogLabels` | foundation, stackable, … | Catalog section labels |
+| `catalogLabels` | foundation, stackable, … | Catalog section labels. Optional `stackableShort` (stat card text), `specialised` and `elective` (catalogue sub-sections, used when courses carry `sitType`) |
 | `timelineLead` | string | Shown above timeline |
 | `planHelp` | string[] | Help dialog bullets |
 | `candidatureDuration` | `"3–5 years"` | Marketing copy |
@@ -123,7 +123,7 @@ Maps ideal-path slot names to required MC display names:
 ```json
 {
   "Foundation MC 1": "Digital Logic & Computing",
-  "Foundation MC 2": "Ethical Computing & Data Analytics"
+  "Foundation MC 2": "Ethical Computing & Data Analysis"
 }
 ```
 
@@ -144,13 +144,19 @@ Each course:
 }
 ```
 
-| id | category | intakeMonth |
-|----|----------|-------------|
-| dlc | foundation | Sep |
-| ethical | foundation | Jan |
-| isma, genai | stackable | Sep |
-| mse, ml | stackable | Jan |
-| cloud, netsec, cyber, dlts | stackable | May |
+Optional `sitType` (`"Specialised"` or `"Elective"`) records SIT's own type for a stackable MC. When set, the catalogue lists that programme's stackable MCs under separate Specialised and Elective headings. Planner logic still counts both as `stackable`.
+
+| id | category | sitType | intakeMonth |
+|----|----------|---------|-------------|
+| dlc | foundation | | Sep |
+| ethical | foundation | | Jan |
+| isma | stackable | Specialised | Sep |
+| genai | stackable | Elective | Sep |
+| mse, ml | stackable | Specialised | Jan |
+| cloud, netsec, cyber | stackable | Specialised | May |
+| dlts | stackable | Elective | May |
+
+SIT's AC structure: 2 Foundation, 4 Specialised and 2 Electives (or more Specialised in place of Electives). With 6 Specialised and 2 Elective MCs on offer, any 6 stackable MCs meet that rule.
 
 ### `components[]`
 

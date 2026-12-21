@@ -1917,6 +1917,7 @@
     }
 
     const foundationLabel = (DATA.catalogLabels && DATA.catalogLabels.foundation) || 'foundation';
+    const stackableLabel = (DATA.catalogLabels && DATA.catalogLabels.stackable) || 'stackable';
 
     if (counts.foundation < DATA.foundationCount) {
       issues.push({
@@ -1951,7 +1952,7 @@
     if (counts.stackable < DATA.stackableCount) {
       issues.push({
         type: 'warn',
-        msg: `Need ${DATA.stackableCount} stackable micro-credentials (have ${counts.stackable}).`,
+        msg: `Need ${DATA.stackableCount} ${stackableLabel.toLowerCase()} micro-credentials (have ${counts.stackable}).`,
       });
     }
     if (counts.mc < DATA.mcCount) {

@@ -32,7 +32,7 @@ It is **advisory**, not an official registration system. Rules are encoded from 
 |------|---------|
 | **MC / Micro-credential** | 18-credit stackable unit (`mcCredits`) |
 | **Foundation MC** | Required foundation category MCs (2 for AC) |
-| **Stackable MC** | Elective stackable MCs (6 for AC) |
+| **Stackable MC** | Non-foundation MCs (6 for AC); SIT calls them Specialised and Elective |
 | **Career Catalyst (WFE-CC)** | 10-credit work-facing component; any trimester |
 | **RIWE** | Relevant Industry Work Experience — 5 cr × 2 trimesters in **study Year 2** |
 | **Capstone** | 16 credits across **study Year 3** (3 trimesters on UI, credited once) |

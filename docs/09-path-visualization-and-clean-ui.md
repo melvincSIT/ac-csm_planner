@@ -27,7 +27,7 @@ Horizontal stepper above the timeline, driven by `CSMPlanner.programmePathMilest
 
 | Programme | Typical steps |
 |-----------|----------------|
-| Applied Computing | Foundation → Stackable → Career Catalyst → RIWE → Capstone → Complete |
+| Applied Computing | Foundation → Specialised & Elective → Career Catalyst → RIWE → Capstone → Complete |
 | Engineering (EEE/ISE) | Engineering → Programme & Elective → Workforce Essentials → Engineering Experience → Capstone → Complete |
 | MHSc | Specialisation → Core & Elective → Research Capstone → Complete |
 

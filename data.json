@@ -84,7 +84,7 @@
       },
       "foundationSlots": {
         "Foundation MC 1": "Digital Logic & Computing",
-        "Foundation MC 2": "Ethical Computing & Data Analytics"
+        "Foundation MC 2": "Ethical Computing & Data Analysis"
       },
       "prerequisites": {
         "wfeRiwe": {
@@ -139,7 +139,7 @@
         },
         {
           "id": "ethical",
-          "name": "Ethical Computing & Data Analytics",
+          "name": "Ethical Computing & Data Analysis",
           "sitName": "Ethical Computing and Data Analysis",
           "category": "foundation",
           "credits": 18,
@@ -173,9 +173,10 @@
         },
         {
           "id": "isma",
-          "name": "Information Security Management & Audit",
+          "name": "Information Security Risk Management & Audit",
           "sitName": "Information Security Risk Management and Audit",
           "category": "stackable",
+          "sitType": "Specialised",
           "credits": 18,
           "intakeMonth": "Sep",
           "modules": [
@@ -204,6 +205,7 @@
           "name": "Modern Software Engineering Practices",
           "sitName": "Modern Software Engineering Practices",
           "category": "stackable",
+          "sitType": "Specialised",
           "credits": 18,
           "intakeMonth": "Jan",
           "modules": [
@@ -232,6 +234,7 @@
           "name": "Cloud Architecting & Security",
           "sitName": "Cloud Architecting and Security",
           "category": "stackable",
+          "sitType": "Specialised",
           "credits": 18,
           "intakeMonth": "May",
           "modules": [
@@ -260,6 +263,7 @@
           "name": "Machine Learning",
           "sitName": "Machine Learning",
           "category": "stackable",
+          "sitType": "Specialised",
           "credits": 18,
           "intakeMonth": "Jan",
           "modules": [
@@ -288,6 +292,7 @@
           "name": "Computer Networking & Network Security",
           "sitName": "Computer Networking and Network Security",
           "category": "stackable",
+          "sitType": "Specialised",
           "credits": 18,
           "intakeMonth": "May",
           "modules": [
@@ -310,6 +315,7 @@
           "name": "Cybersecurity",
           "sitName": "Cybersecurity",
           "category": "stackable",
+          "sitType": "Specialised",
           "credits": 18,
           "intakeMonth": "May",
           "modules": [
@@ -338,6 +344,7 @@
           "name": "Advanced Generative Text Artificial Intelligence",
           "sitName": "Advanced Generative Text Artificial Intelligence",
           "category": "stackable",
+          "sitType": "Elective",
           "credits": 18,
           "intakeMonth": "Sep",
           "modules": [
@@ -360,6 +367,7 @@
           "name": "Deep Learning Forecasting with Time Series Analysis",
           "sitName": "Deep Learning Forecasting with Time Series Analysis",
           "category": "stackable",
+          "sitType": "Elective",
           "credits": 18,
           "intakeMonth": "May",
           "modules": [
@@ -492,7 +500,10 @@
       "order": 1,
       "catalogLabels": {
         "foundation": "Foundation",
-        "stackable": "Stackable",
+        "stackable": "Specialised & Elective",
+        "stackableShort": "Spec + Elec",
+        "specialised": "Specialised",
+        "elective": "Elective",
         "essentials": "Essentials",
         "wfeSection": "WFE"
       },
